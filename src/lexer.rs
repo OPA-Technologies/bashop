@@ -30,7 +30,7 @@ pub const DISTANTS: &[&str] = &["ssh", "slogin", "mosh", "telnet", "rlogin", "ss
 
 /// Lanceurs derrière lesquels un mot de commande reste un programme réel
 /// (évite de confondre `echo ssh …` avec une connexion).
-const LANCEURS: &[&str] =
+pub const LANCEURS: &[&str] =
   &["sudo", "doas", "env", "nohup", "exec", "command", "time", "nice", "ionice", "setsid"];
 
 /// Options courtes de `ssh`/`telnet` qui consomment l'argument suivant.

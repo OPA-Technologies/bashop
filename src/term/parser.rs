@@ -126,6 +126,7 @@ impl Terminal
                 .and_then(|p| std::str::from_utf8(p).ok())
                 .and_then(|s| s.trim().parse::<i32>().ok());
               self.dernier_statut = code;
+              self.instant_statut = Some(crate::providers::heure());
               if code.is_some_and(|c| c != 0)
                 {
                   self.derniere_erreur = self.premiere_sortie.take();

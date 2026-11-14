@@ -380,8 +380,16 @@ alerte et propose, l'utilisateur décide.
   `OSC 133;A`, garanti bash/zsh) affiche pendant quelques secondes
   `⏱ terminée en N s` au centre de `term_context`. Désactivable par
   `NOTIFICATION=off`.
-- **Horodatage optionnel** des commandes : avec `HORODATAGE=on`, l'heure de
-  lancement (`🕐 HH:MM:SS`) s'affiche au centre de `term_context`.
+- **Horodatage optionnel** des commandes : avec `HORODATAGE=on`, le centre de
+  `term_context` affiche l'horodatage complet de la dernière commande :
+  - code retour `0` (**vert**) : `🕐 <début> (<durée>) <fin>` ;
+  - code retour `> 0` (**rouge**) : `🕐 <début> ✗ <échec> <fin>`, où `<échec>`
+    est l'heure de réception du code retour (`OSC 133;D`) — y compris pour les
+    commandes composées et dans les pipes (avec `pipefail`, un échec de segment
+    intermédiaire remonte naturellement en code non nul. Sans `pipefail`,
+    seul le code du dernier segment du pipe est connu, comme le shell). Le
+    code retour s'affiche aussi sous la forme `✗ N [commande]`, où `commande`
+    est le premier mot du dernier segment de la ligne exécutée.
 - Mode **dégradé** si le terminal ne supporte pas les capacités requises.
 - **Réponses d'émulation** : l'émulateur répond aux requêtes de l'application —
   `DA` (`CSI c` → `CSI ?1;2c`), `DSR` (`CSI 6n` → position du curseur, `CSI 5n`

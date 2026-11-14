@@ -201,6 +201,7 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       dernier_flux: Instant::now(),
       demarrage_commande: None,
       instant_commande: None,
+      horodatage: None,
       notification: None,
       presse_papier_interne: None,
       quitter: false,
@@ -299,6 +300,7 @@ struct App
     dernier_flux: Instant,
     demarrage_commande: Option<Instant>,
     instant_commande: Option<String>,
+    horodatage: Option<context::Horodatage>,
     notification: Option<(String, Instant)>,
     presse_papier_interne: Option<String>,
     quitter: bool,
@@ -738,6 +740,26 @@ impl App
             return;
           }
         let duree = demarrage.elapsed();
+        // Construit l'horodatage complet (début / durée / fin, ou début /
+        // échec / fin si le code retour est non nul) si HORODATAGE=on.
+        if self.config.horodatage
+          && let Some(debut) = self.instant_commande.clone()
+          {
+            let echec = if self.term.dernier_statut.is_some_and(|c| c != 0)
+              {
+                self.term.instant_statut.clone()
+              }
+            else
+              {
+                None
+              };
+            self.horodatage = Some(context::Horodatage {
+              debut,
+              fin: providers::heure(),
+              duree: format_duree(duree),
+              echec,
+            });
+          }
         if self.config.notification && duree >= Duration::from_secs(self.config.seuil_notification)
           {
             let texte = format!("⏱ terminée en {}", format_duree(duree));
@@ -1447,7 +1469,15 @@ impl App
           systeme: self.systeme.texte.clone(),
           overlay: self.overlay.as_ref(),
           notification,
-          horodatage: self.instant_commande.clone(),
+          horodatage: self.horodatage.clone(),
+          nom_echec: if self.term.dernier_statut.is_some_and(|c| c != 0)
+            {
+              Some(nom_commande(&self.term.commande_lancee))
+            }
+          else
+            {
+              None
+            },
           alerte: self.alerte_courante(),
           plein_ecran: self.term.en_plein_ecran(),
           distant,
@@ -1472,7 +1502,8 @@ struct Vue<'a>
     systeme: String,
     overlay: Option<&'a Overlay>,
     notification: Option<String>,
-    horodatage: Option<String>,
+    horodatage: Option<context::Horodatage>,
+    nom_echec: Option<String>,
     alerte: Option<String>,
     plein_ecran: bool,
     distant: Option<String>,
@@ -1504,6 +1535,7 @@ impl Vue<'_>
           capture: self.config.capture,
           root: self.root,
           statut: self.term.dernier_statut,
+          nom_echec: self.nom_echec.clone(),
           options: self.options.clone(),
           overlay: self.overlay.is_some(),
           systeme: self.systeme.clone(),
@@ -2361,6 +2393,19 @@ fn format_duree(duree: Duration) -> String
     format!("{} min {} s", secondes / 60, secondes % 60)
   }
 
+/// Nom de la commande en échec : premier mot du dernier segment de la ligne
+/// exécutée (`find / … | wc` → `wc`). Utilisé pour `✗ N [nom]` dans
+/// `term_context`.
+fn nom_commande(ligne: &str) -> String
+  {
+    lexer::decouper(lexer::segment_courant(ligne))
+      .iter()
+      .find(|mot| !lexer::LANCEURS.contains(mot))
+      .copied()
+      .unwrap_or("")
+      .to_string()
+  }
+
 /// Répertoire de base pour les fichiers temporaires : `XDG_RUNTIME_DIR` si
 /// disponible (nettoyé par le système), sinon le répertoire temporaire.
 fn base_runtime() -> PathBuf
@@ -2488,6 +2533,7 @@ mod tests
           overlay: None,
           notification: None,
           horodatage: None,
+          nom_echec: None,
           alerte: None,
           plein_ecran: false,
           distant: None,
@@ -2522,6 +2568,7 @@ mod tests
           overlay: None,
           notification: None,
           horodatage: None,
+          nom_echec: None,
           alerte: None,
           plein_ecran: false,
           distant: None,
@@ -2593,6 +2640,16 @@ mod tests
       {
         assert_eq!(prochain_mot(""), "");
         assert_eq!(prochain_mot("   "), "");
+      }
+
+    #[test]
+    fn nom_commande_prend_le_premier_mot_du_dernier_segment()
+      {
+        assert_eq!(nom_commande("ls -la"), "ls");
+        assert_eq!(nom_commande("find /tmp | wc -l"), "wc");
+        assert_eq!(nom_commande("sleep 2 && grep x fichier"), "grep");
+        assert_eq!(nom_commande("sudo apt update"), "apt");
+        assert_eq!(nom_commande(""), "");
       }
 
     #[test]
