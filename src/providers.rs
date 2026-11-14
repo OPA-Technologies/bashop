@@ -402,14 +402,7 @@ impl MesureSysteme
             let debit_entree = delta_net_entree as f64 / secondes;
             let debit_sortie = delta_net_sortie as f64 / secondes;
             let memoire = lire_memoire();
-            self.texte = format!(
-              "IO {}  Net ↓{} ↑{}  MEM {:>2}%  CPU {:>3.0}%",
-              debit_lisible(debit_io),
-              debit_lisible(debit_entree),
-              debit_lisible(debit_sortie),
-              memoire,
-              cpu
-            );
+            self.texte = formater_mesure(debit_io, debit_entree, debit_sortie, memoire, cpu);
           }
         self.precedent = Some(Echantillon {
           cpu_total,
@@ -541,6 +534,22 @@ fn debit_lisible(octets_par_seconde: f64) -> String
       {
         format!("{valeur:.1} {}", unites[rang])
       }
+  }
+
+/// Formate les compteurs système en **colonnes de largeur fixe** (alignées à
+/// droite) : la zone droite de `term_context` garde toujours la même largeur,
+/// aucun yoyo quand les valeurs changent. Un débit lisible fait au plus 11
+/// caractères (« 1023.9 Go/s »).
+fn formater_mesure(io: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
+  {
+    format!(
+      "IO {:>11}  Net ↓{:>11} ↑{:>11}  MEM {:>3}%  CPU {:>3.0}%",
+      debit_lisible(io),
+      debit_lisible(net_entree),
+      debit_lisible(net_sortie),
+      memoire,
+      cpu
+    )
   }
 
 /// Masque les données sensibles d'une chaîne (mode capture).
@@ -804,6 +813,18 @@ mod tests
       {
         assert_eq!(debit_lisible(512.0), "512 o/s");
         assert_eq!(debit_lisible(1536.0), "1.5 Ko/s");
+      }
+
+    #[test]
+    fn les_compteurs_systeme_ont_une_largeur_fixe()
+      {
+        // Quelles que soient les valeurs (extrêmes compris), la chaîne
+        // affichée doit toujours faire la même largeur : aucun yoyo.
+        let min = formater_mesure(0.0, 0.0, 0.0, 0, 0.0);
+        let max = formater_mesure(1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 100, 100.0);
+        let milieu = formater_mesure(1536.0, 512.0, 2048.0, 42, 7.3);
+        assert_eq!(min.chars().count(), max.chars().count(), "{min:?} vs {max:?}");
+        assert_eq!(min.chars().count(), milieu.chars().count(), "{min:?} vs {milieu:?}");
       }
 
     #[test]

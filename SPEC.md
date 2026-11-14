@@ -144,7 +144,9 @@ Barre pleine largeur à trois zones :
    qu'une application occupe l'écran alterné, et `⇢ distant` lorsqu'une
    connexion distante (`ssh`/`telnet`) est en cours (voir §5).
 3. **Droite — compteurs système** compacts (io / réseau / mémoire / cpu),
-   rafraîchis toutes les **0,5 s**.
+   rafraîchis toutes les **0,5 s**, en **colonnes de largeur fixe** alignées à
+   droite (chaque débit sur 11 caractères, `MEM`/`CPU` sur 3 + `%`) : la zone
+   garde toujours la même largeur, aucun yoyo quand les valeurs changent.
 
 Style par défaut : fond B2 `#2E3440` (identique au reste du cadre), texte F1
 `#E6EDF3`, gras. Surchargeable avec `CONTEXT_FG`/`CONTEXT_BG` (voir §10).
