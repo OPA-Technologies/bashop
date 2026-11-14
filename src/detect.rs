@@ -283,7 +283,7 @@ pub fn resume() -> String
   {
     format!(
       "bashop {} · os={} · arch={} · privilège={:?}",
-      crate::VERSION,
+      crate::BASHOP_VERSION,
       std::env::consts::OS,
       std::env::consts::ARCH,
       privilege()

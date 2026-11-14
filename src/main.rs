@@ -11,7 +11,7 @@ fn main() -> Result<()>
     let cli = Cli::parse();
     if cli.version
       {
-        println!("{}_{} ({})", bashop::RELEASE, bashop::STATUT, bashop::DATE_LAST_MAJ);
+        println!("{}_{} ({})", bashop::BASHOP_VERSION, bashop::BASHOP_STATUS, bashop::BASHOP_DATE);
         return Ok(());
       }
     let Some(command) = cli.command

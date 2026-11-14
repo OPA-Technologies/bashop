@@ -6,15 +6,11 @@
 use clap::{Parser, Subcommand};
 
 /// Interface en ligne de commande de Bashop.
-///
-/// Le drapeau `-V`/`--version` applique le contrat d'op : il publie une seule
-/// ligne `<version>_<statut> (<jj-mm-yyyy>)`, lue depuis les constantes de
-/// [`crate`] plutôt que déduite du manifeste.
 #[derive(Parser, Debug)]
 #[command(name = "bashop", about = "Cadre terminal permanent et prompt thémé", disable_version_flag = true)]
 pub struct Cli
   {
-    /// Imprime la version de la variante (`<version>_<statut> (<date>)`) puis sort.
+    /// Imprime `<version>_<statut> (<date>)` (constantes de [`crate`]) puis sort.
     #[arg(short = 'V', long = "version")]
     pub version: bool,
 
