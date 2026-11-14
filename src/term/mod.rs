@@ -66,6 +66,8 @@ pub struct Terminal
     pub col_commande: u16,
     /// Dernier code retour annoncé (OSC 133;D), si connu.
     pub dernier_statut: Option<i32>,
+    /// Heure (`HH:MM:SS`) de réception du dernier code retour (OSC 133;D).
+    pub instant_statut: Option<String>,
     /// Texte de la commande en cours d'exécution (écho à ignorer).
     pub commande_lancee: String,
     /// Première ligne de sortie non vide de la commande en cours.
@@ -124,6 +126,7 @@ impl Terminal
           etat: EtatShell::Inconnu,
           col_commande: 0,
           dernier_statut: None,
+          instant_statut: None,
           commande_lancee: String::new(),
           premiere_sortie: None,
           derniere_erreur: None,
