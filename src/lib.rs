@@ -9,16 +9,13 @@
 //! l'arborescence et les types fondateurs du jalon M0.
 
 /// Version publiée, figée à la compilation (`CARGO_PKG_VERSION`).
-pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
+pub const BASHOP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Alias historique de [`RELEASE`].
-pub const VERSION: &str = RELEASE;
+/// Statut de la release (Alpha, Beta, Release, Stable…).
+pub const BASHOP_STATUS: &str = "Release";
 
-/// Statut du projet (source unique : ce fichier), valeur de la liste connue d'op.
-pub const STATUT: &str = "Stable";
-
-/// Date de dernière mise à jour, format `jj-mm-yyyy` (contrat `-V` d'op).
-pub const DATE_LAST_MAJ: &str = "16-10-2026";
+/// Date de dernière mise à jour, format `jj-mm-yyyy`.
+pub const BASHOP_DATE: &str = "14-11-2026";
 
 pub mod bootstrap;
 pub mod cli;

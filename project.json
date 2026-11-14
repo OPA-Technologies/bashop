@@ -1,0 +1,19 @@
+{
+  "name": "Bashop",
+  "path": "/home/opa/projets/Bashop",
+  "version": {
+    "major": 0,
+    "minor": 1,
+    "patch": 0
+  },
+  "status": "Study",
+  "last_maj_date": "2026-10-29T02:26:52.637619018",
+  "description": "Projet Bashop - document éléments",
+  "project_type": "Document - Rapport",
+  "stats": {
+    "last_session": null,
+    "total_time_spent_seconds": 0,
+    "total_tokens_used": 0,
+    "total_cost": 0.0
+  }
+}

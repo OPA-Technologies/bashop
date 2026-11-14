@@ -1393,8 +1393,8 @@ impl App
         let lignes = vec![
           format!(
             "Bashop {} ({}) — cadre terminal permanent (3 lignes)",
-            crate::VERSION,
-            crate::STATUT
+            crate::BASHOP_VERSION,
+            crate::BASHOP_STATUS
           ),
           String::new(),
           "F1        aide rapide de la commande en cours (--help)".to_string(),
