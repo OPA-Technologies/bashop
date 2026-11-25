@@ -37,7 +37,7 @@ info()
     printf 'bashop-install : %s\n' "$*"
   }
 
-# Télécharge une URL vers un fichier, avec curl ou wget selon la disponibilité.
+# Télécharge une URL vers un fichier, avec curl, wget ou fetch (FreeBSD).
 telecharger()
   {
     url="$1"
@@ -45,9 +45,14 @@ telecharger()
     if command -v curl >/dev/null 2>&1
       then
         curl -fsSL "$url" -o "$dest"
-      else
-        command -v wget >/dev/null 2>&1 || erreur "curl ou wget est requis pour télécharger."
+      elif command -v wget >/dev/null 2>&1
+      then
         wget -qO "$dest" "$url"
+      elif command -v fetch >/dev/null 2>&1
+      then
+        fetch -q -o "$dest" "$url"
+      else
+        erreur "curl, wget ou fetch est requis pour télécharger."
       fi
   }
 
