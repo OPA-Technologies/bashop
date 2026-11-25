@@ -1,10 +1,11 @@
 # Installateur noarch de Bashop pour Windows / PowerShell.
 #
 # Détecte l'architecture, télécharge le binaire pré-compilé, vérifie son
-# empreinte SHA256, l'installe sous %LOCALAPPDATA%\Bashop puis branche le
+# empreinte SHA256, l'installe sous /usr/local/bin (défaut) puis branche le
 # bootstrap dans les profils PowerShell / cmd.
 #
 # Variables d'environnement :
+#   PREFIX           répertoire d'installation (défaut : /usr/local/bin)
 #   BASHOP_VERSION   version à installer (défaut : latest)
 #   BASHOP_INDEX     URL de l'index JSON
 #   BASHOP_BIN       chemin d'un binaire local à installer au lieu de télécharger
@@ -13,7 +14,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-$Prefix = if ($env:PREFIX) { $env:PREFIX } else { Join-Path $env:LOCALAPPDATA 'Bashop' }
+$Prefix = if ($env:PREFIX) { $env:PREFIX } else { '/usr/local/bin' }
 $Version = if ($env:BASHOP_VERSION) { $env:BASHOP_VERSION } else { 'latest' }
 $IndexUrl = if ($env:BASHOP_INDEX) { $env:BASHOP_INDEX } else { 'https://raw.githubusercontent.com/OPA-Technologies/bashop/master/dist/index.json' }
 
@@ -38,7 +39,7 @@ function Install-Bashop
     $arch = Get-Architecture
     Write-Info "cible détectée : windows/$arch, Prefix=$Prefix"
 
-    $binDir = Join-Path $Prefix 'bin'
+    $binDir = $Prefix
     New-Item -ItemType Directory -Force -Path $binDir | Out-Null
     $target = Join-Path $binDir 'bashop.exe'
 
