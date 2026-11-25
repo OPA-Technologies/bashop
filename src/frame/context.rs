@@ -30,13 +30,10 @@ pub fn rappel_touches(capture: bool) -> String
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Horodatage
   {
-    /// Heure de lancement (`HH:MM:SS`).
-    pub debut: String,
-    /// Heure de retour au prompt (`HH:MM:SS`).
-    pub fin: String,
-    /// Durée lisible (`3 s`, `1 min 2 s`…).
+    /// Durée d'exécution lisible (`3 s`, `1 min 2 s`…) — affichée si code 0.
     pub duree: String,
-    /// Heure de réception du code retour non nul (`OSC 133;D`), si échec.
+    /// Heure du fail (`HH:MM:SS`, réception du `OSC 133;D`) si code retour
+    /// non nul — affichée à la suite de `✗ N [commande]`.
     pub echec: Option<String>,
   }
 
@@ -140,11 +137,12 @@ pub fn centre(contexte: &Contexte) -> String
       }
     if let Some(h) = &contexte.horodatage
       {
-        // Succès : 🕐 début (durée) fin — Échec : 🕐 début ✗ échec fin
+        // err=0 → durée d'exécution seule ; err!=0 → heure du fail (le nom
+        // de la commande est déjà affiché via `✗ N [commande]`).
         let texte = match &h.echec
           {
-            Some(echec) => format!("🕐 {} ✗ {} {}", h.debut, echec, h.fin),
-            None => format!("🕐 {} ({}) {}", h.debut, h.duree, h.fin),
+            Some(echec) => format!("✗ {echec}"),
+            None => format!("({})", h.duree),
           };
         fragments.push(texte);
       }
@@ -256,8 +254,6 @@ mod tests
         let contexte = Contexte {
           notification: Some("⏱ terminée en 8 s".to_string()),
           horodatage: Some(Horodatage {
-            debut: "18:05:33".to_string(),
-            fin: "18:05:41".to_string(),
             duree: "8 s".to_string(),
             echec: None,
           }),
@@ -265,17 +261,15 @@ mod tests
         };
         let centre = centre(&contexte);
         assert!(centre.contains("8 s"));
-        assert!(centre.contains("🕐 18:05:33 (8 s) 18:05:41"), "{centre}");
+        assert!(centre.contains("(8 s)"), "{centre}");
       }
 
     #[test]
-    fn l_horodatage_de_succes_affiche_debut_duree_fin()
+    fn l_horodatage_de_succes_affiche_la_duree_seule()
       {
         let contexte = Contexte {
           statut: Some(0),
           horodatage: Some(Horodatage {
-            debut: "14:32:01".to_string(),
-            fin: "14:32:04".to_string(),
             duree: "3 s".to_string(),
             echec: None,
           }),
@@ -283,19 +277,18 @@ mod tests
         };
         let centre = centre(&contexte);
         assert!(centre.contains("✓ ok"));
-        assert!(centre.contains("🕐 14:32:01 (3 s) 14:32:04"), "{centre}");
+        assert!(centre.contains("(3 s)"), "{centre}");
+        assert!(!centre.contains("🕐"), "{centre}");
         assert_eq!(couleur_centre(&contexte), VERT);
       }
 
     #[test]
-    fn l_horodatage_d_echec_affiche_debut_echec_fin_et_le_nom()
+    fn l_horodatage_d_echec_affiche_le_fail_time_et_le_nom()
       {
         let contexte = Contexte {
           statut: Some(1),
           nom_echec: Some("grep".to_string()),
           horodatage: Some(Horodatage {
-            debut: "14:32:50".to_string(),
-            fin: "14:32:52".to_string(),
             duree: "2 s".to_string(),
             echec: Some("14:32:52".to_string()),
           }),
@@ -303,7 +296,8 @@ mod tests
         };
         let centre = centre(&contexte);
         assert!(centre.contains("✗ 1 [grep]"), "{centre}");
-        assert!(centre.contains("🕐 14:32:50 ✗ 14:32:52 14:32:52"), "{centre}");
+        assert!(centre.contains("✗ 14:32:52"), "{centre}");
+        assert!(!centre.contains("🕐"), "{centre}");
         assert_eq!(couleur_centre(&contexte), ROUGE);
       }
 
