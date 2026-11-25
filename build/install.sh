@@ -11,7 +11,7 @@
 # cibles sans compilateur (DSM 7.2, SRM...).
 #
 # Variables d'environnement :
-#   PREFIX         répertoire d'installation (défaut : ~/.local)
+#   PREFIX         répertoire d'installation (défaut : /usr/local/bin)
 #   VERSION        version à installer (défaut : la plus récente de l'index)
 #   VARIANTE       variante demandée (défaut : détection — musl sur Synology)
 #   BASHOP_BIN     chemin d'un binaire local à installer au lieu de télécharger
@@ -20,7 +20,7 @@
 # POSIX sh uniquement (compatible BusyBox ash).
 set -eu
 
-PREFIX="${PREFIX:-$HOME/.local}"
+PREFIX="${PREFIX:-/usr/local/bin}"
 VERSION="${VERSION:-}"
 VARIANTE="${VARIANTE:-}"
 BASHOP_BIN="${BASHOP_BIN:-}"
@@ -192,11 +192,11 @@ main()
 
     if [ "$os" = "windows" ]
       then
-        cible="$PREFIX/bin/bashop.exe"
+        cible="$PREFIX/bashop.exe"
       else
-        cible="$PREFIX/bin/bashop"
+        cible="$PREFIX/bashop"
       fi
-    mkdir -p "$PREFIX/bin"
+    mkdir -p "$PREFIX"
     install -m 0755 "$binaire" "$cible" 2>/dev/null \
       || { cp "$binaire" "$cible" && chmod 0755 "$cible"; }
     info "installe : $cible"

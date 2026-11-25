@@ -29,7 +29,7 @@ Sous Git Bash / MSYS / Cygwin, `install.sh` fonctionne aussi et installe
 
 Options de `install.sh` :
 
-- `PREFIX` : répertoire d'installation (défaut `~/.local`).
+- `PREFIX` : répertoire d'installation (défaut `/usr/local/bin`).
 - `VERSION` : version à installer (défaut : la plus récente de l'index).
 - `VARIANTE` : variante d'archive à privilégier (`musl` sur Synology, vide =
   binaire natif de l'OS). Détectée automatiquement sur DSM.
@@ -79,7 +79,7 @@ La cible `linux armv7-musl` utilise le triplet **`armv7-unknown-linux-musleabi`*
 ```sh
 ln -s ../Libs/op-tui op-tui   # depuis la racine du dépôt (déjà posé)
 cargo build --release
-sudo install -Dm755 target/release/bashop ~/.local/bin/bashop
+sudo install -Dm755 target/release/bashop /usr/local/bin/bashop
 bashop install
 ```
 
