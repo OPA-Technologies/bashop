@@ -200,7 +200,6 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       derniere_maj: Instant::now(),
       dernier_flux: Instant::now(),
       demarrage_commande: None,
-      instant_commande: None,
       horodatage: None,
       notification: None,
       presse_papier_interne: None,
@@ -299,7 +298,6 @@ struct App
     derniere_maj: Instant,
     dernier_flux: Instant,
     demarrage_commande: Option<Instant>,
-    instant_commande: Option<String>,
     horodatage: Option<context::Horodatage>,
     notification: Option<(String, Instant)>,
     presse_papier_interne: Option<String>,
@@ -714,14 +712,10 @@ impl App
       }
 
     /// Marque le début d'une commande : mémorise l'instant de lancement (pour
-    /// la notification de fin) et l'heure (horodatage optionnel).
+    /// la notification de fin et l'horodatage de durée).
     fn debuter_commande(&mut self)
       {
         self.demarrage_commande = Some(Instant::now());
-        if self.config.horodatage
-          {
-            self.instant_commande = Some(format!("🕐 {}", providers::heure()));
-          }
         self.notification = None;
       }
 
@@ -740,10 +734,9 @@ impl App
             return;
           }
         let duree = demarrage.elapsed();
-        // Construit l'horodatage complet (début / durée / fin, ou début /
-        // échec / fin si le code retour est non nul) si HORODATAGE=on.
+        // Construit l'horodatage (durée d'exécution ; heure du fail si le
+        // code retour est non nul) si HORODATAGE=on.
         if self.config.horodatage
-          && let Some(debut) = self.instant_commande.clone()
           {
             let echec = if self.term.dernier_statut.is_some_and(|c| c != 0)
               {
@@ -754,8 +747,6 @@ impl App
                 None
               };
             self.horodatage = Some(context::Horodatage {
-              debut,
-              fin: providers::heure(),
               duree: format_duree(duree),
               echec,
             });
