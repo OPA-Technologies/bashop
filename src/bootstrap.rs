@@ -321,6 +321,18 @@ fi\n";
 /// Publie identité et privilège par l'OSC privé `1337;Bashop`.
 const PUBLIER_PRIVILEGE: &str = "printf '\\033]1337;Bashop;user=%s;priv=%s\\007' \"$__bashop_user\" \"$__bashop_priv\"\n";
 
+/// Détection d'une **console physique** (ou série, ou absence de TTY) : pose
+/// `BASHOP_DISABLE=1` pour que le bloc d'activation ci-dessous saute et laisse
+/// le PS1 natif du rc de l'utilisateur. Les pty (SSH, tmux…) ne matchent pas,
+/// donc Bashop se lance normalement en session distante :
+/// - FreeBSD : console `/dev/ttyv*`, série `/dev/ttyu*`, `/dev/cua*` ;
+/// - Linux : console `/dev/tty[0-9]*`, `/dev/console`, série `/dev/ttyS*` ;
+/// - macOS : `/dev/console` (les pty SSH `/dev/ttys*` ne matchent pas : 's'
+///   après « tty », pas un chiffre) ;
+/// - conteneur sans terminal : `not a tty` ou chaîne vide.
+const DETECTION_CONSOLE: &str =
+  "case \"$(tty 2>/dev/null)\" in\n  /dev/ttyv*|/dev/ttyu*|/dev/cua*|/dev/tty[0-9]*|/dev/console|/dev/ttyS*|\"not a tty\"|\"\") export BASHOP_DISABLE=1 ;;\nesac\n";
+
 /// En-tête bash : émule le démarrage d'un shell de connexion (profils) **puis**
 /// lit le rc interactif, de sorte que `.profile` **et** `.bashrc` de
 /// l'utilisateur soient disponibles (alias, fonctions, variables d'env).
@@ -452,8 +464,9 @@ pub fn zlogin_zsh() -> String
 pub fn bloc_bash() -> String
   {
     format!(
-      "{debut}\n{calcul}\n__bashop_osc()\n{{\n  printf '\\033]133;D;%s\\007' \"$?\"\n  {publier}}}\nif [ -n \"${{BASH_VERSION:-}}\" ]\nthen\n  case \"${{PROMPT_COMMAND:-}}\" in\n    *__bashop_osc*) : ;;\n    *) PROMPT_COMMAND=\"__bashop_osc${{PROMPT_COMMAND:+;$PROMPT_COMMAND}}\" ;;\n  esac\nfi\nif [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ]\nthen\n  case \"$-\" in\n    *i*)\n      if command -v bashop >/dev/null 2>&1\n      then\n        if bashop _guard\n        then\n          exec bashop run --shell bash\n        elif bashop _nested\n        then\n          eval \"$(bashop prompt --shell bash)\"\n        fi\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
+      "{debut}\n{detection}{calcul}\n__bashop_osc()\n{{\n  printf '\\033]133;D;%s\\007' \"$?\"\n  {publier}}}\nif [ -n \"${{BASH_VERSION:-}}\" ]\nthen\n  case \"${{PROMPT_COMMAND:-}}\" in\n    *__bashop_osc*) : ;;\n    *) PROMPT_COMMAND=\"__bashop_osc${{PROMPT_COMMAND:+;$PROMPT_COMMAND}}\" ;;\n  esac\nfi\nif [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ]\nthen\n  case \"$-\" in\n    *i*)\n      if command -v bashop >/dev/null 2>&1\n      then\n        if bashop _guard\n        then\n          exec bashop run --shell bash\n        elif bashop _nested\n        then\n          eval \"$(bashop prompt --shell bash)\"\n        fi\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
       debut = MARQUE_DEBUT,
+      detection = DETECTION_CONSOLE,
       calcul = CALCUL_PRIVILEGE,
       publier = PUBLIER_PRIVILEGE,
       fin = MARQUE_FIN,
@@ -465,8 +478,9 @@ pub fn bloc_bash() -> String
 pub fn bloc_zsh() -> String
   {
     format!(
-      "{debut}\n{calcul}\n__bashop_osc()\n{{\n  printf '\\033]133;D;%s\\007' \"$?\"\n  {publier}}}\ntypeset -ga precmd_functions\nprecmd_functions+=(__bashop_osc)\nif [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ]\nthen\n  if [[ -o interactive ]] && command -v bashop >/dev/null 2>&1\n  then\n    if bashop _guard\n    then\n      exec bashop run --shell zsh\n    elif bashop _nested\n    then\n      eval \"$(bashop prompt --shell zsh)\"\n    fi\n  fi\nfi\n{fin}\n",
+      "{debut}\n{detection}{calcul}\n__bashop_osc()\n{{\n  printf '\\033]133;D;%s\\007' \"$?\"\n  {publier}}}\ntypeset -ga precmd_functions\nprecmd_functions+=(__bashop_osc)\nif [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ]\nthen\n  if [[ -o interactive ]] && command -v bashop >/dev/null 2>&1\n  then\n    if bashop _guard\n    then\n      exec bashop run --shell zsh\n    elif bashop _nested\n    then\n      eval \"$(bashop prompt --shell zsh)\"\n    fi\n  fi\nfi\n{fin}\n",
       debut = MARQUE_DEBUT,
+      detection = DETECTION_CONSOLE,
       calcul = CALCUL_PRIVILEGE,
       publier = PUBLIER_PRIVILEGE,
       fin = MARQUE_FIN,
@@ -496,8 +510,9 @@ pub fn bloc_powershell() -> String
 pub fn bloc_systeme() -> String
   {
     format!(
-      "{debut}\nif [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ] && command -v bashop >/dev/null 2>&1 && bashop _nested\nthen\n  case \"$-\" in\n    *i*)\n      if [ -n \"${{BASH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell bash)\"\n      elif [ -n \"${{ZSH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell zsh)\"\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
+      "{debut}\n{detection}if [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ] && command -v bashop >/dev/null 2>&1 && bashop _nested\nthen\n  case \"$-\" in\n    *i*)\n      if [ -n \"${{BASH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell bash)\"\n      elif [ -n \"${{ZSH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell zsh)\"\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
       debut = MARQUE_DEBUT,
+      detection = DETECTION_CONSOLE,
       fin = MARQUE_FIN,
     )
   }
@@ -662,6 +677,56 @@ mod tests
         let zsh = bloc_zsh();
         assert!(zsh.starts_with(MARQUE_DEBUT));
         assert!(zsh.contains("exec bashop run --shell zsh"));
+      }
+
+    #[test]
+    fn les_blocs_posent_bashop_disable_sur_console_physique()
+      {
+        for bloc in [bloc_bash(), bloc_zsh(), bloc_systeme()]
+          {
+            assert!(bloc.contains("case \"$(tty 2>/dev/null)\""), "détection tty absente : {bloc}");
+            assert!(bloc.contains("export BASHOP_DISABLE=1"), "BASHOP_DISABLE absent : {bloc}");
+            assert!(bloc.contains("/dev/ttyv*"), "console FreeBSD absente : {bloc}");
+            assert!(bloc.contains("/dev/tty[0-9]*"), "console Linux absente : {bloc}");
+            assert!(bloc.contains("/dev/console"), "/dev/console absent : {bloc}");
+          }
+      }
+
+    #[test]
+    fn la_detection_console_classe_bien_les_tty()
+      {
+        // Exécute le `case` réel avec `tty` simulé par une fonction shell.
+        let Some(sh) = ["/bin/sh", "/usr/bin/sh"].iter().find(|p| std::path::Path::new(p).exists())
+          else
+            {
+              return;
+            };
+        let patron = DETECTION_CONSOLE.replace("$(tty 2>/dev/null)", "$__bashop_tty_simule");
+        let script = format!("__bashop_tty_simule=\"$1\"\n{patron}printf '%s' \"${{BASHOP_DISABLE:-non}}\"\n");
+        let console = ["/dev/ttyv0", "/dev/ttyv1", "/dev/tty3", "/dev/console", "/dev/ttyS0", "/dev/ttyu0", "not a tty", ""];
+        let pty = ["/dev/ttyp3", "/dev/pts/0", "/dev/ttys001"];
+        for t in console
+          {
+            let sortie = std::process::Command::new(sh)
+              .arg("-c")
+              .arg(&script)
+              .arg("--")
+              .arg(t)
+              .output()
+              .expect("sh indisponible");
+            assert_eq!(String::from_utf8_lossy(&sortie.stdout), "1", "tty {t:?} doit désactiver bashop");
+          }
+        for t in pty
+          {
+            let sortie = std::process::Command::new(sh)
+              .arg("-c")
+              .arg(&script)
+              .arg("--")
+              .arg(t)
+              .output()
+              .expect("sh indisponible");
+            assert_eq!(String::from_utf8_lossy(&sortie.stdout), "non", "tty {t:?} doit laisser bashop actif");
+          }
       }
 
     #[test]

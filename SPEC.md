@@ -57,8 +57,16 @@ shell tourne dans un pseudo-terminal enfant.
 
 Bashop est branché par **injection dans les rc** des shells (`bashop install`
 pose un bloc **idempotent** délimité `# >>> bashop >>>` … `# <<< bashop <<<`).
-Avant de lancer `bashop run`, la bootstrap vérifie trois choses :
+Avant de lancer `bashop run`, la bootstrap vérifie quatre choses :
 
+0. **Console physique** : si `tty` est une console kernel ou une ligne série
+   (`/dev/ttyv*` FreeBSD, `/dev/tty[0-9]*` Linux, `/dev/console`,
+   `/dev/ttyS*`/`/dev/ttyu*`/`/dev/cua*`, ou « not a tty » sans terminal), le
+   bloc pose `BASHOP_DISABLE=1` : le cadre **ne se lance pas** et le `PS1` natif
+   du rc de l'utilisateur est conservé (les consoles kernel — ex. `ttyv0`
+   FreeBSD même avec `TERM=xterm` — n'offrent pas truecolor ni souris SGR).
+   Les pty (`/dev/ttyp*` FreeBSD, `/dev/pts/*` Linux, `/dev/ttys*` macOS) ne
+   matchent pas : Bashop se lance normalement en SSH.
 1. **Voie rapide (env)** : `BASHOP_ACTIVE=1` est transmis au shell enfant ; sa
    simple présence suffit à ne pas relancer le cadre (couvre aussi Windows).
 2. **Remontée du parent** : `sudo -i` / `su -` réinitialisent l'environnement
