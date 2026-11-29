@@ -483,16 +483,19 @@ fn sysctl_lecture(nom: &str) -> Option<Vec<u8>>
     Some(buf)
   }
 
-/// Lecture d'un sysctl FreeBSD scalaire u64.
+/// Lecture d'un sysctl FreeBSD scalaire : u32 (len 4) ou u64 (len 8),
+/// en little-endian (`hw.physmem` est u64, `vm.stats.vm.v_*` et
+/// `kern.devstat.numdevs` sont des u_int).
 #[cfg(target_os = "freebsd")]
-fn sysctl_u64(nom: &str) -> Option<u64>
+fn sysctl_entier(nom: &str) -> Option<u64>
   {
     let buf = sysctl_lecture(nom)?;
-    if buf.len() < 8
+    match buf.len()
       {
-        return None;
+        4 => Some(u32::from_le_bytes(buf[..4].try_into().ok()?) as u64),
+        8 => Some(u64::from_le_bytes(buf[..8].try_into().ok()?)),
+        _ => None,
       }
-    Some(u64::from_le_bytes(buf[..8].try_into().ok()?))
   }
 
 fn lire_memoire() -> u64
@@ -524,14 +527,14 @@ fn lire_memoire() -> u64
     #[cfg(target_os = "freebsd")]
       {
         // hw.physmem (octets) ; pages libres/inactives/cache × v_page_size.
-        let Some(physmem) = sysctl_u64("hw.physmem") else
+        let Some(physmem) = sysctl_entier("hw.physmem") else
           {
             return 0;
           };
-        let page_size = sysctl_u64("vm.stats.vm.v_page_size").unwrap_or(4096);
-        let free = sysctl_u64("vm.stats.vm.v_free_count").unwrap_or(0);
-        let inactive = sysctl_u64("vm.stats.vm.v_inactive_count").unwrap_or(0);
-        let cache = sysctl_u64("vm.stats.vm.v_cache_count").unwrap_or(0);
+        let page_size = sysctl_entier("vm.stats.vm.v_page_size").unwrap_or(4096);
+        let free = sysctl_entier("vm.stats.vm.v_free_count").unwrap_or(0);
+        let inactive = sysctl_entier("vm.stats.vm.v_inactive_count").unwrap_or(0);
+        let cache = sysctl_entier("vm.stats.vm.v_cache_count").unwrap_or(0);
         pourcentage_memoire(physmem, page_size, free, inactive, cache)
       }
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
@@ -584,16 +587,18 @@ fn lire_io() -> u64
           {
             return 0;
           };
-        let Some(n) = sysctl_u64("kern.devstat.numdevs") else
+        let Some(n) = sysctl_entier("kern.devstat.numdevs") else
           {
             return 0;
           };
         let n = n as usize;
-        if n == 0 || buf.is_empty() || buf.len() % n != 0
+        if n == 0 || buf.is_empty() || buf.len() < n * 8
           {
             return 0;
           }
-        let stride = buf.len() / n;
+        // sizeof(struct devstat) = 288 sur FreeBSD 13/14/15 ; on le retrouve
+        // robusttement en alignant le quotient len/numdevs vers le bas sur 8.
+        let stride = (buf.len() / n / 8) * 8;
         if stride < 72 + 24
           {
             return 0;
