@@ -14,7 +14,7 @@ Il fonctionne de façon homogène sur les shells usuels (`bash`, `zsh`, `sh`,
 PowerShell, `cmd`) et sur plusieurs OS (Linux, FreeBSD, Windows, DSM/SRM).
 
 Produit en Rust (edition 2024, `rust-version = 1.88`), licence
-GPL-3.0-or-later, crate `bashop` (lib + bin). Version courante : `1.2.0`,
+GPL-3.0-or-later, crate `bashop` (lib + bin). Version courante : `1.3.0`,
 statut `Release` (constantes `BASHOP_*` dans `src/lib.rs`).
 
 ## 2. Positionnement et modèle d'exécution
