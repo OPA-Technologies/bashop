@@ -417,78 +417,281 @@ impl MesureSysteme
 
 fn lire_cpu() -> (u64, u64)
   {
-    let Ok(contenu) = std::fs::read_to_string("/proc/stat") else
+    #[cfg(target_os = "linux")]
       {
-        return (0, 0);
-      };
-    let Some(ligne) = contenu.lines().next() else
+        let Ok(contenu) = std::fs::read_to_string("/proc/stat") else
+          {
+            return (0, 0);
+          };
+        let Some(ligne) = contenu.lines().next() else
+          {
+            return (0, 0);
+          };
+        let champs: Vec<u64> = ligne.split_whitespace().skip(1).filter_map(|v| v.parse().ok()).collect();
+        let total: u64 = champs.iter().sum();
+        let inactif = champs.get(3).copied().unwrap_or(0) + champs.get(4).copied().unwrap_or(0);
+        (total, inactif)
+      }
+    #[cfg(target_os = "freebsd")]
       {
-        return (0, 0);
-      };
-    let champs: Vec<u64> = ligne.split_whitespace().skip(1).filter_map(|v| v.parse().ok()).collect();
-    let total: u64 = champs.iter().sum();
-    let inactif = champs.get(3).copied().unwrap_or(0) + champs.get(4).copied().unwrap_or(0);
-    (total, inactif)
+        // kern.cp_time : [user, nice, system, interrupt, idle] en ticks (u64 ×5)
+        let Some(buf) = sysctl_lecture("kern.cp_time") else
+          {
+            return (0, 0);
+          };
+        if buf.len() < 5 * 8
+          {
+            return (0, 0);
+          }
+        let mut v = [0u64; 5];
+        for i in 0..5
+          {
+            v[i] = u64::from_le_bytes(buf[i * 8..i * 8 + 8].try_into().unwrap_or([0; 8]));
+          }
+        let total: u64 = v.iter().sum();
+        (total, v[4])
+      }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+      {
+        (0, 0)
+      }
+  }
+
+/// Lecture brute d'un sysctl FreeBSD par son nom (équivalent `sysctl -n`).
+#[cfg(target_os = "freebsd")]
+fn sysctl_lecture(nom: &str) -> Option<Vec<u8>>
+  {
+    use std::ffi::CString;
+    let nom = CString::new(nom).ok()?;
+    let mut taille = 0usize;
+    let r = unsafe {
+      libc::sysctlbyname(nom.as_ptr(), std::ptr::null_mut(), &mut taille, std::ptr::null_mut(), 0)
+    };
+    if r != 0 || taille == 0
+      {
+        return None;
+      }
+    let mut buf = vec![0u8; taille];
+    let r = unsafe {
+      libc::sysctlbyname(nom.as_ptr(), buf.as_mut_ptr() as *mut libc::c_void, &mut taille, std::ptr::null_mut(), 0)
+    };
+    if r != 0
+      {
+        return None;
+      }
+    buf.truncate(taille);
+    Some(buf)
+  }
+
+/// Lecture d'un sysctl FreeBSD scalaire u64.
+#[cfg(target_os = "freebsd")]
+fn sysctl_u64(nom: &str) -> Option<u64>
+  {
+    let buf = sysctl_lecture(nom)?;
+    if buf.len() < 8
+      {
+        return None;
+      }
+    Some(u64::from_le_bytes(buf[..8].try_into().ok()?))
   }
 
 fn lire_memoire() -> u64
   {
-    let Ok(contenu) = std::fs::read_to_string("/proc/meminfo") else
+    #[cfg(target_os = "linux")]
+      {
+        let Ok(contenu) = std::fs::read_to_string("/proc/meminfo") else
+          {
+            return 0;
+          };
+        let mut total = 0u64;
+        let mut disponible = 0u64;
+        for ligne in contenu.lines()
+          {
+            if let Some(valeur) = ligne.strip_prefix("MemTotal:")
+              {
+                total = valeur.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+              }
+            else if let Some(valeur) = ligne.strip_prefix("MemAvailable:")
+              {
+                disponible = valeur.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+              }
+          }
+        total.saturating_sub(disponible)
+          .saturating_mul(100)
+          .checked_div(total)
+          .map_or(0, |pourcentage| pourcentage.min(100))
+      }
+    #[cfg(target_os = "freebsd")]
+      {
+        // hw.physmem (octets) ; pages libres/inactives/cache × v_page_size.
+        let Some(physmem) = sysctl_u64("hw.physmem") else
+          {
+            return 0;
+          };
+        let page_size = sysctl_u64("vm.stats.vm.v_page_size").unwrap_or(4096);
+        let free = sysctl_u64("vm.stats.vm.v_free_count").unwrap_or(0);
+        let inactive = sysctl_u64("vm.stats.vm.v_inactive_count").unwrap_or(0);
+        let cache = sysctl_u64("vm.stats.vm.v_cache_count").unwrap_or(0);
+        pourcentage_memoire(physmem, page_size, free, inactive, cache)
+      }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+      {
+        0
+      }
+  }
+
+/// Pourcentage de mémoire utilisée : `libre ≈ (free + inactive + cache) ×
+/// page_size`, `utilisée = physmem − libre` (borné à [0, 100]).
+#[cfg(any(target_os = "freebsd", test))]
+fn pourcentage_memoire(physmem: u64, page_size: u64, free: u64, inactive: u64, cache: u64) -> u64
+  {
+    if physmem == 0
       {
         return 0;
-      };
-    let mut total = 0u64;
-    let mut disponible = 0u64;
-    for ligne in contenu.lines()
-      {
-        if let Some(valeur) = ligne.strip_prefix("MemTotal:")
-          {
-            total = valeur.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
-          }
-        else if let Some(valeur) = ligne.strip_prefix("MemAvailable:")
-          {
-            disponible = valeur.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
-          }
       }
-    total.saturating_sub(disponible)
-      .saturating_mul(100)
-      .checked_div(total)
-      .map_or(0, |pourcentage| pourcentage.min(100))
+    let libre = free.saturating_add(inactive).saturating_add(cache).saturating_mul(page_size);
+    let utilise = physmem.saturating_sub(libre.min(physmem));
+    utilise.saturating_mul(100).checked_div(physmem).map_or(0, |p| p.min(100))
   }
 
 fn lire_io() -> u64
   {
-    let Ok(contenu) = std::fs::read_to_string("/proc/diskstats") else
+    #[cfg(target_os = "linux")]
       {
-        return 0;
-      };
-    let mut octets = 0u64;
-    for ligne in contenu.lines()
-      {
-        let champs: Vec<&str> = ligne.split_whitespace().collect();
-        if champs.len() < 10
+        let Ok(contenu) = std::fs::read_to_string("/proc/diskstats") else
           {
-            continue;
+            return 0;
+          };
+        let mut octets = 0u64;
+        for ligne in contenu.lines()
+          {
+            let champs: Vec<&str> = ligne.split_whitespace().collect();
+            if champs.len() < 10
+              {
+                continue;
+              }
+            let lus = champs[5].parse::<u64>().unwrap_or(0);
+            let ecrits = champs[9].parse::<u64>().unwrap_or(0);
+            octets = octets.saturating_add((lus.saturating_add(ecrits)).saturating_mul(512));
           }
-        let lus = champs[5].parse::<u64>().unwrap_or(0);
-        let ecrits = champs[9].parse::<u64>().unwrap_or(0);
-        octets = octets.saturating_add((lus.saturating_add(ecrits)).saturating_mul(512));
+        octets
       }
-    octets
+    #[cfg(target_os = "freebsd")]
+      {
+        // kern.devstat.all : tableau binaire de struct devstat. Offset de
+        // bytes[] = 72 (aligné 8), DEVSTAT_READ=1, DEVSTAT_WRITE=2.
+        let Some(buf) = sysctl_lecture("kern.devstat.all") else
+          {
+            return 0;
+          };
+        let Some(n) = sysctl_u64("kern.devstat.numdevs") else
+          {
+            return 0;
+          };
+        let n = n as usize;
+        if n == 0 || buf.is_empty() || buf.len() % n != 0
+          {
+            return 0;
+          }
+        let stride = buf.len() / n;
+        if stride < 72 + 24
+          {
+            return 0;
+          }
+        let mut total = 0u64;
+        for i in 0..n
+          {
+            let base = i * stride + 72;
+            let lus = u64::from_le_bytes(buf[base + 8..base + 16].try_into().unwrap_or([0; 8]));
+            let ecrits = u64::from_le_bytes(buf[base + 16..base + 24].try_into().unwrap_or([0; 8]));
+            total = total.saturating_add(lus).saturating_add(ecrits);
+          }
+        total
+      }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+      {
+        0
+      }
   }
 
 /// Lit `/proc/net/dev` et renvoie le total (octets reçus, octets émis).
 fn lire_net() -> (u64, u64)
   {
-    let Ok(contenu) = std::fs::read_to_string("/proc/net/dev") else
+    #[cfg(target_os = "linux")]
       {
-        return (0, 0);
-      };
-    parse_reseau(&contenu)
+        let Ok(contenu) = std::fs::read_to_string("/proc/net/dev") else
+          {
+            return (0, 0);
+          };
+        parse_reseau(&contenu)
+      }
+    #[cfg(target_os = "freebsd")]
+      {
+        // netstat -ibn : compteurs d'octets par interface. Un fork à chaque
+        // tick (0,5 s) reste acceptable.
+        let Ok(sortie) = std::process::Command::new("netstat").args(["-ibn"]).output() else
+          {
+            return (0, 0);
+          };
+        parse_netstat_ib(&String::from_utf8_lossy(&sortie.stdout))
+      }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+      {
+        (0, 0)
+      }
+  }
+
+/// Parse la sortie de `netstat -ibn` (FreeBSD) : renvoie (octets reçus, octets
+/// émis). Seules les lignes `<Link#N>` sont sommées (compteurs hardware par
+/// interface) pour éviter le double comptage IPv4/IPv6 ; `lo*` est ignoré.
+#[cfg(any(target_os = "freebsd", test))]
+fn parse_netstat_ib(contenu: &str) -> (u64, u64)
+  {
+    let mut recus = 0u64;
+    let mut emis = 0u64;
+    let mut ibytes = None;
+    let mut obytes = None;
+    for ligne in contenu.lines()
+      {
+        let champs: Vec<&str> = ligne.split_whitespace().collect();
+        if champs.first() == Some(&"Name")
+          {
+            for (i, c) in champs.iter().enumerate()
+              {
+                if *c == "Ibytes"
+                  {
+                    ibytes = Some(i);
+                  }
+                if *c == "Obytes"
+                  {
+                    obytes = Some(i);
+                  }
+              }
+            continue;
+          }
+        let (Some(ib), Some(ob)) = (ibytes, obytes) else
+          {
+            continue;
+          };
+        if champs.len() <= ob
+          {
+            continue;
+          }
+        let nom = champs[0];
+        let reseau = champs.get(2).copied().unwrap_or("");
+        if nom.starts_with("lo") || !reseau.contains("<Link#")
+          {
+            continue;
+          }
+        recus = recus.saturating_add(champs[ib].parse::<u64>().unwrap_or(0));
+        emis = emis.saturating_add(champs[ob].parse::<u64>().unwrap_or(0));
+      }
+    (recus, emis)
   }
 
 /// Somme les octets reçus/émis de `/proc/net/dev`, en **ignorant `lo`** (le
 /// trafic loopback ne doit pas gonfler le débit affiché).
+#[cfg(any(target_os = "linux", test))]
 fn parse_reseau(contenu: &str) -> (u64, u64)
   {
     let mut recus = 0u64;
@@ -845,5 +1048,38 @@ Inter-|   Receive                                                |  Transmit
       {
         assert_eq!(parse_reseau(""), (0, 0));
         assert_eq!(parse_reseau("face |bytes\n  eth0: 1 2 3\n"), (0, 0));
+      }
+
+    #[test]
+    fn parse_netstat_ib_somme_les_liens_hardware_sans_lo_et_sans_double_compter()
+      {
+        // Fixture réelle (watchdog) : re1 apparaît 3 fois (Link, IPv4, IPv6).
+        let contenu = "\
+Name      Mtu Network         Address                          Ipkts Ierrs Idrop      Ibytes    Opkts Oerrs      Obytes  Coll
+lo0     16384 <Link#1>                                  12345     0     0       99999    12345     0       99999     0
+re0      1500 <Link#2>        6c:4c:bc:2d:78:77                    0     0     0           0        0     0           0     0
+re1      1500 <Link#3>        54:bf:64:67:b7:48               725919     0     0   993868430   448707     0  1701052539     0
+re1         - 192.168.2.0/24  192.168.2.96                    725343     -     -   983674509  1498807     -  1694765677     -
+re1         - fe80::%re1/64   fe80::56bf:64ff:fe67:b748%re1        0     -     -           0        5     -         320     -
+";
+        // Seule la ligne <Link#3> de re1 compte : 993868430 reçus, 1701052539 émis.
+        assert_eq!(parse_netstat_ib(contenu), (993868430, 1701052539));
+        assert_eq!(parse_netstat_ib(""), (0, 0));
+        assert_eq!(parse_netstat_ib("Name Mtu Network Address Ipkts Ierrs Idrop Ibytes Opkts Oerrs Obytes Coll\n"), (0, 0));
+      }
+
+    #[test]
+    fn le_pourcentage_memoire_freebsd_est_calcule_sur_les_pages_libres()
+      {
+        // 16 Go physique, page 4096, free+inactive+cache = 3588115 pages.
+        let physmem = 17_009_401_856u64;
+        let libre_pages = 3_576_764u64 + 11_351 + 0;
+        let p = pourcentage_memoire(physmem, 4096, 3_576_764, 11_351, 0);
+        let attendu = (physmem - libre_pages * 4096) * 100 / physmem;
+        assert_eq!(p, attendu);
+        assert!(p > 0 && p < 100, "pourcentage attendu dans ]0,100[ : {p}");
+        assert_eq!(pourcentage_memoire(0, 4096, 0, 0, 0), 0);
+        assert_eq!(pourcentage_memoire(1000, 4096, 1000, 0, 0), 0, "tout libre => 0%");
+        assert_eq!(pourcentage_memoire(1000, 4096, 0, 0, 0), 100, "rien de libre => 100%");
       }
   }
