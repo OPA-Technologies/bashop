@@ -15,7 +15,7 @@ pub const BASHOP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const BASHOP_STATUS: &str = "Release";
 
 /// Date de dernière mise à jour, format `jj-mm-yyyy`.
-pub const BASHOP_DATE: &str = "14-11-2026";
+pub const BASHOP_DATE: &str = "30-11-2026";
 
 pub mod bootstrap;
 pub mod cli;
