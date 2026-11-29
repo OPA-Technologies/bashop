@@ -155,6 +155,11 @@ Barre pleine largeur à trois zones :
    rafraîchis toutes les **0,5 s**, en **colonnes de largeur fixe** alignées à
    droite (chaque débit sur 11 caractères, `MEM`/`CPU` sur 3 + `%`) : la zone
    garde toujours la même largeur, aucun yoyo quand les valeurs changent.
+   Sources par OS : **Linux** = `/proc/stat`, `/proc/meminfo`,
+   `/proc/diskstats`, `/proc/net/dev` ; **FreeBSD** = `sysctl`
+   (`kern.cp_time`, `hw.physmem` + `vm.stats.vm.v_*`, `kern.devstat.all`
+   parsé en binaire) et `netstat -ibn` (lignes `<Link#N>` uniquement) ; autres
+   OS = 0.
 
 Style par défaut : fond B2 `#2E3440` (identique au reste du cadre), texte F1
 `#E6EDF3`, gras. Surchargeable avec `CONTEXT_FG`/`CONTEXT_BG` (voir §10).
