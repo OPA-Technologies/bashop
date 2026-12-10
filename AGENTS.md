@@ -48,6 +48,6 @@ fn activer(nom: &str) -> bool
 
 ## Référence de conception
 
-`SPEC.md` est la source unique de la conception (cadre 3 lignes, keymap,
+`Docs/SPEC.md` est la source unique de la conception (cadre 3 lignes, keymap,
 thèmes, `~/.opshellrc`, index de distribution). Toute décision structurante y
 est consignée.

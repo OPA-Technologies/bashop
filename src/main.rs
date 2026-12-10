@@ -11,7 +11,17 @@ fn main() -> Result<()>
     let cli = Cli::parse();
     if cli.version
       {
-        println!("{}_{} ({})", bashop::BASHOP_VERSION, bashop::BASHOP_STATUS, bashop::BASHOP_DATE);
+        // Format imposé par le skill opa-structure-projets : deux lignes sur
+        // stderr, la 2ème en rouge foncé, avec le jeu de binaires (bundle).
+        let annee = &bashop::BASHOP_DATE[6..];
+        let variante = if cfg!(target_env = "musl") { "-musl" } else { "" };
+        let bundle = format!("[{}-{}{variante}]", std::env::consts::OS, std::env::consts::ARCH);
+        eprintln!("bashop : (C) {annee} OPA Technologies, All right reserved");
+        eprintln!(
+          "\x1b[31m Version {} {} {bundle}\x1b[0m",
+          bashop::BASHOP_STATUS,
+          bashop::BASHOP_DATE
+        );
         return Ok(());
       }
     let Some(command) = cli.command

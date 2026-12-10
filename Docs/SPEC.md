@@ -536,8 +536,10 @@ Dépendances : `op-tui` (**path**, dépôt de primitives TUI dans
 - **Constantes de release** : `src/lib.rs` déclare trois constantes figées à
   la compilation — `BASHOP_VERSION` (`env!("CARGO_PKG_VERSION")`, suit
   `Cargo.toml`), `BASHOP_STATUS` (statut de la release) et `BASHOP_DATE`
-  (`jj-mm-yyyy`). `bashop -V` / `--version` publie une seule ligne
-  `<version>_<statut> (<jj-mm-yyyy>)`.
+  (`jj-mm-yyyy`). `bashop -v` / `-V` / `--version` écrit **deux lignes sur
+  stderr** (format skill `opa-structure-projets`) : `bashop : (C) <année> OPA
+  Technologies, All right reserved`, puis en **rouge foncé** ` Version
+  <statut> <date> [<os>-<arch>[-musl>]` (le bundle = cible de compilation).
 - Compilation croisée via `cargo zigbuild` (zig) pour les cibles non natives.
 - Compilation locale = option de **développement** uniquement.
 

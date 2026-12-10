@@ -5,7 +5,7 @@
 //! figées (`term_stat`, `term_prompt`, `term_context`) autour d'une zone
 //! centrale émulée où vit le shell.
 //!
-//! La référence de conception complète est `SPEC.md`. Ce module ne pose que
+//! La référence de conception complète est `Docs/SPEC.md`. Ce module ne pose que
 //! l'arborescence et les types fondateurs du jalon M0.
 
 /// Version publiée, figée à la compilation (`CARGO_PKG_VERSION`).
