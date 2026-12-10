@@ -137,3 +137,11 @@ bash et `ZDOTDIR` pour zsh ; `bashop template bash|zsh` l'affiche.
 Le bootstrap dans les rc et le fichier `~/.opshellrc` sont générés/édités via
 `bashop install` et `bashop config`. Toute modification manuelle peut être
 écrasée au prochain passage.
+
+## Accès SSH — hôte watchdog (machine cible)
+
+- Alias `~/.ssh/config` : `watchdog` = **192.168.2.4:8022**, user **root**
+- Clé : `~/.ssh/watchdog_ed25519` (ed25519, sans passphrase) — pub dans `/root/.ssh/authorized_keys` de watchdog
+- Connexion : `ssh -o BatchMode=yes -o IdentitiesOnly=yes watchdog`
+- Hôte : FreeBSD 15.1-RELEASE-p7, zroot stripe 472 Go, 16 Go RAM
+- Checklist SSH FreeBSD (perms, known_hosts, PAM) : projet TuneUp `Docs/80_SSH_FREEBSD_CHECKLIST.md`

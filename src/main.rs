@@ -54,7 +54,7 @@ fn main() -> Result<()>
                   {
                     Ok(chemin) => println!("bootstrap système posé : {}", chemin.display()),
                     Err(erreur) if erreur.kind() == std::io::ErrorKind::Unsupported => {
-                      println!("bashop install --system : non pris en charge sur cet OS (Linux uniquement)");
+                      println!("bashop install --system : non pris en charge sur cet OS (Unix uniquement)");
                     }
                     Err(erreur) => {
                       println!(

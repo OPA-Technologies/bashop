@@ -243,13 +243,16 @@ pub fn desinstaller() -> Vec<PathBuf>
       {
         let _ = desinstaller_cmd();
       }
-    let systeme = PathBuf::from(CHEMIN_SYSTEME);
-    if let Ok(contenu) = std::fs::read_to_string(&systeme)
+    // Retire le bloc système des deux cibles possibles (profile.d ou /etc/profile).
+    for systeme in [PathBuf::from(CHEMIN_SYSTEME), PathBuf::from("/etc/profile")]
       {
-        let nouveau = retirer_bloc(&contenu);
-        if nouveau != contenu && std::fs::write(&systeme, nouveau).is_ok()
+        if let Ok(contenu) = std::fs::read_to_string(&systeme)
           {
-            touches.push(systeme);
+            let nouveau = retirer_bloc(&contenu);
+            if nouveau != contenu && std::fs::write(&systeme, nouveau).is_ok()
+              {
+                touches.push(systeme);
+              }
           }
       }
     touches
@@ -296,25 +299,48 @@ pub fn installer_systeme_dans(chemin: &std::path::Path) -> std::io::Result<()>
     Ok(())
   }
 
-/// Installe le bloc système sous Linux (`/etc/profile.d/bashop.sh`).
+/// Cible du bloc système : `/etc/profile.d/bashop.sh` quand `/etc/profile`
+/// source `profile.d` (Linux standard), sinon **`/etc/profile` lui-même** en
+/// append idempotent (DSM/SRM/FreeBSD n'ont pas de `profile.d` ou ne le
+/// lisent pas).
+fn chemin_systeme() -> PathBuf
+  {
+    let profile_d = PathBuf::from("/etc/profile.d");
+    if profile_d.is_dir()
+      {
+        match std::fs::read_to_string("/etc/profile")
+          {
+            Ok(contenu) if contenu.contains("profile.d") => return profile_d.join("bashop.sh"),
+            Ok(_) => return PathBuf::from("/etc/profile"),
+            Err(_) => return profile_d.join("bashop.sh"),
+          }
+      }
+    PathBuf::from("/etc/profile")
+  }
+
+/// Installe le bloc système (shell de connexion root de `sudo -i`/`su -`).
 ///
-/// Best-effort et **Linux uniquement** : hors Linux, renvoie une erreur
+/// Best-effort et **Unix uniquement** : hors Unix, renvoie une erreur
 /// `Unsupported`. L'écriture requiert les droits root.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn installer_systeme() -> std::io::Result<PathBuf>
   {
-    let chemin = PathBuf::from(CHEMIN_SYSTEME);
+    let chemin = chemin_systeme();
+    if chemin == PathBuf::from("/etc/profile.d/bashop.sh")
+      {
+        std::fs::create_dir_all("/etc/profile.d")?;
+      }
     installer_systeme_dans(&chemin)?;
     Ok(chemin)
   }
 
-/// Hors Linux, l'installation système n'est pas prise en charge.
-#[cfg(not(target_os = "linux"))]
+/// Hors Unix, l'installation système n'est pas prise en charge.
+#[cfg(not(unix))]
 pub fn installer_systeme() -> std::io::Result<PathBuf>
   {
     Err(std::io::Error::new(
       std::io::ErrorKind::Unsupported,
-      "installation système non prise en charge hors Linux",
+      "installation système non prise en charge hors Unix",
     ))
   }
 
@@ -389,6 +415,21 @@ mod tests
         assert_eq!(deux, une, "l'injection système doit être idempotente");
         let restaure = retirer_bloc(&deux);
         assert_eq!(restaure.trim_end(), initial.trim_end());
+      }
+
+    #[test]
+    fn le_bloc_systeme_s_injecte_aussi_dans_etc_profile_directement()
+      {
+        // DSM/SRM : pas de profile.d, le bloc va en append de /etc/profile.
+        let etc_profile = "#/etc/profile: system-wide .profile file for ash.\n\numask 077\n\nPATH=/sbin:/bin:/usr/local/bin\nexport PATH\n";
+        let une = injecter_bloc_systeme(etc_profile);
+        assert!(une.contains(MARQUE_DEBUT), "bloc absent de /etc/profile : {une}");
+        assert!(une.contains("umask 077"), "contenu de /etc/profile conservé : {une}");
+        assert!(une.contains("bashop _nested"));
+        let deux = injecter_bloc_systeme(&une);
+        assert_eq!(deux, une, "idempotent dans /etc/profile aussi");
+        let restaure = retirer_bloc(&deux);
+        assert_eq!(restaure.trim_end(), etc_profile.trim_end());
       }
 
     #[test]
