@@ -407,9 +407,16 @@ alerte et propose, l'utilisateur décide.
 - **Réponses d'émulation** : l'émulateur répond aux requêtes de l'application —
   `DA` (`CSI c` → `CSI ?1;2c`), `DSR` (`CSI 6n` → position du curseur, `CSI 5n`
   → `CSI 0n`) — et les écrit vers l'enfant ; le titre (`OSC 0`/`OSC 2`) et la
-  forme du curseur (`CSI q`) sont relayés à l'hôte. La lecture d'un presse-papier
-  (`OSC 52;c;?`) est marquée pour que Bashop y réponde, sans relayer les requêtes
-  de couleur (`OSC 4`/`10`/`11`/`12`) à l'hôte.
+  forme du curseur (`CSI q`) sont relayés à l'hôte. Les requêtes de couleur
+  (`OSC 4`/`10`/`11`/`12`) ne sont pas relayées à l'hôte.
+- **Presse-papier OSC 52 en session imbriquée** (bashop dans `ssh` dans
+  bashop) : toute séquence `OSC 52` reçue de l'enfant — copie (`52;c;<b64>`)
+  ou demande (`52;c;?`) — est **relayée telle quelle vers l'hôte**, de sorte
+  que chaque niveau remonte la copie jusqu'au terminal racine ; la demande est
+  en outre répondue localement (presse-papier de la machine courante). À
+  l'inverse, une réponse `OSC 52` arrivant sur stdin (clavier) est forwardée
+  telle quelle à l'enfant. Les deux sens du copier/coller sont ainsi
+  préservés à travers les sessions ssh imbriquées.
 - **Rappel de touches** toujours présent dans `term_context`.
 - **Restauration terminal** : `SIGTERM`/`SIGINT`/`SIGHUP`/`SIGQUIT` (et le hook
   de panique) rétablissent termios, écran alterné, souris, fond et curseur, puis

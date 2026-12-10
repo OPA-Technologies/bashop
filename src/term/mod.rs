@@ -102,6 +102,11 @@ pub struct Terminal
     pub curseur_forme: Option<u8>,
     /// Le programme enfant demande la lecture du presse-papier (OSC 52;?).
     pub demande_presse_papier: bool,
+    /// Séquences `OSC 52` brutes reçues de l'enfant (copie `52;c;<b64>` ou
+    /// demande `52;c;?`) à **relayer telles quelles vers l'hôte** : en session
+    /// imbriquée (bashop dans ssh dans bashop), chaque niveau remonte ainsi la
+    /// copie jusqu'au terminal racine.
+    pub a_relayer_osc52: Vec<Vec<u8>>,
     /// Réponses du terminal à renvoyer au programme enfant (DA, DSR, OSC 52).
     pub reponses: Vec<u8>,
     ecran_alterne: Option<EcranSauve>,
@@ -144,6 +149,7 @@ impl Terminal
           jeu_dec: false,
           curseur_forme: None,
           demande_presse_papier: false,
+          a_relayer_osc52: Vec::new(),
           reponses: Vec::new(),
           ecran_alterne: None,
           sauvegarde: None,

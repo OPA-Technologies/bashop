@@ -214,6 +214,7 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       session_distante: None,
       titre_hote: String::new(),
       forme_curseur_hote: None,
+      attente_osc52: Vec::new(),
     };
 
     let resultat = app.boucle(&mut terminal);
@@ -312,6 +313,9 @@ struct App
     session_distante: Option<lexer::SessionDistante>,
     titre_hote: String,
     forme_curseur_hote: Option<u8>,
+    /// Touches en attente de confirmation : une réponse `OSC 52` du terminal
+    /// hôte arrivant sur stdin est forwardée à l'enfant (session ssh imbriquée).
+    attente_osc52: Vec<KeyEvent>,
   }
 
 impl App
@@ -333,6 +337,15 @@ impl App
                   {
                     Ok(octets) => {
                       self.term.alimenter(&mut self.parser, &octets);
+                      // Relai vers l'hôte des OSC 52 reçus de l'enfant (copie
+                      // `52;c;<b64>` ou demande `52;c;?`) : en session ssh
+                      // imbriquée, chaque niveau remonte jusqu'au terminal racine.
+                      for seq in std::mem::take(&mut self.term.a_relayer_osc52)
+                        {
+                          let arriere = terminal.backend_mut();
+                          arriere.write_all(&seq)?;
+                          arriere.flush()?;
+                        }
                       self.dernier_flux = Instant::now();
                       self.publier_reponses()?;
                       self.rafraichir_privilege();
@@ -364,7 +377,7 @@ impl App
                 match event::read()?
                   {
                     Event::Key(touche) if touche.kind != KeyEventKind::Release => {
-                      self.touche(touche)?;
+                      self.touche_avec_osc52(touche)?;
                       sale = true;
                     }
                     Event::Resize(largeur, hauteur) => {
@@ -410,6 +423,47 @@ impl App
           pixel_width: 0,
           pixel_height: 0,
         })?;
+        Ok(())
+      }
+
+    /// Intercepte les réponses `OSC 52` du terminal hôte arrivant sur stdin :
+    /// elles sont forwardées telles quelles à l'enfant (presse-papier en
+    /// session ssh imbriquée). Toute autre séquence de touches est rejouée
+    /// normalement via [`Self::touche`].
+    fn touche_avec_osc52(&mut self, touche: KeyEvent) -> Result<()>
+      {
+        if self.attente_osc52.is_empty()
+          {
+            if touche.code == KeyCode::Esc
+              {
+                self.attente_osc52.push(touche);
+                return Ok(());
+              }
+            return self.touche(touche);
+          }
+        self.attente_osc52.push(touche);
+        let mut seq = Vec::new();
+        for t in &self.attente_osc52
+          {
+            seq.extend_from_slice(&encoder_touche(t));
+          }
+        if seq.starts_with(b"\x1b]52;")
+          {
+            // Réponse complète (terminateur BEL ou ESC \) : forward à l'enfant.
+            if seq.ends_with(b"\x07") || seq.ends_with(b"\x1b\\")
+              {
+                let _ = std::mem::take(&mut self.attente_osc52);
+                self.ecrivain.write_all(&seq)?;
+                self.ecrivain.flush()?;
+              }
+            return Ok(());
+          }
+        // Fausse piste : on rejoue les touches en attente.
+        let en_attente = std::mem::take(&mut self.attente_osc52);
+        for t in en_attente
+          {
+            self.touche(t)?;
+          }
         Ok(())
       }
 

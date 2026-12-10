@@ -354,6 +354,20 @@ impl Perform for Terminal
             Some("133") => self.osc_133(params),
             Some("1337") => self.osc_prive(params),
             Some("52") => {
+              // Relai vers l'hôte (session imbriquée ssh) : on reconstruit la
+              // séquence brute pour la remonter telle quelle.
+              let mut seq = b"\x1b]52;".to_vec();
+              for p in params.iter().skip(1)
+                {
+                  seq.extend_from_slice(p);
+                  seq.push(b';');
+                }
+              if seq.last() == Some(&b';')
+                {
+                  seq.pop();
+                }
+              seq.extend_from_slice(b"\x1b\\");
+              self.a_relayer_osc52.push(seq);
               let demande = params.get(2).map(|p| p.as_ref()) == Some(b"?".as_slice());
               if demande
                 {
@@ -633,6 +647,21 @@ mod tests
         alimenter(&mut term, b"\x1b]52;c;?\x07");
         assert!(term.demande_presse_papier);
         assert!(term.prendre_reponses().is_empty());
+      }
+
+    #[test]
+    fn les_osc_52_sont_reconstruits_pour_relai_vers_le_hote()
+      {
+        let mut term = Terminal::nouveau(10, 5);
+        // Copie : OSC 52 ; c ; <base64> ST
+        alimenter(&mut term, b"\x1b]52;c;aGVsbG8=\x1b\\");
+        // Demande : OSC 52 ; c ; ? BEL
+        alimenter(&mut term, b"\x1b]52;c;?\x07");
+        let relaye = std::mem::take(&mut term.a_relayer_osc52);
+        assert_eq!(relaye.len(), 2, "copie + demande doivent être relayées");
+        assert_eq!(relaye[0], b"\x1b]52;c;aGVsbG8=\x1b\\".to_vec(), "séquence brute reconstruite");
+        assert_eq!(relaye[1], b"\x1b]52;c;?\x1b\\".to_vec());
+        assert!(term.demande_presse_papier, "la demande reste signalée aussi");
       }
 
     #[test]
