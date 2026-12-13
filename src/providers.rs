@@ -297,13 +297,14 @@ pub fn code_pays() -> String
   }
 
 /// Instant courant en `OffsetDateTime`, **sans passer par le vDSO** : sur les
-/// vieux kernels ARM (ex. SRM 4.4), `clock_gettime(CLOCK_REALTIME)` via le
-/// vDSO échoue (EINVAL) et `SystemTime::now()` panique. On lit l'heure par
-/// l'appel système direct ; l'offset local vient de `/etc/localtime` (pas de
-/// horloge impliquée). Hors Linux, repli sur `now_local()`.
+/// vieux kernels ARM (ex. SRM 4.4), `clock_gettime` via le vDSO échoue
+/// (EINVAL) et `SystemTime::now()` panique — y compris dans
+/// `time::UtcOffset::current_local_offset()`. On lit l'heure par l'appel
+/// système direct, et l'offset local via `localtime_r` (qui prend le time_t en
+/// paramètre, aucune horloge impliquée).
 fn maintenant_reel() -> time::OffsetDateTime
   {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(unix, target_os = "linux"))]
       {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         let r = unsafe { libc::syscall(libc::SYS_clock_gettime, libc::CLOCK_REALTIME, &mut ts) };
@@ -311,21 +312,23 @@ fn maintenant_reel() -> time::OffsetDateTime
           {
             if let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(ts.tv_sec as i64)
               {
-                return match time::UtcOffset::current_local_offset()
+                // Offset local via localtime_r (tm_gmtoff), sans horloge.
+                let t = ts.tv_sec as libc::time_t;
+                let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+                let off = if unsafe { libc::localtime_r(&t, &mut tm) }.is_null()
                   {
-                    Ok(off) => utc.to_offset(off),
-                    Err(_) => utc,
+                    0
+                  }
+                else
+                  {
+                    tm.tm_gmtoff as i32
                   };
+                return utc.to_offset(time::UtcOffset::from_whole_seconds(off).unwrap_or(time::UtcOffset::UTC));
               }
           }
-      }
-    // Hors Linux, repli sur now_local ; sur Linux si l'appel système échoue
-    // (ne devrait pas arriver), epoch plutôt qu'un panic.
-    #[cfg(target_os = "linux")]
-      {
         return time::OffsetDateTime::UNIX_EPOCH;
       }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(all(unix, target_os = "linux")))]
       {
         time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc())
       }
