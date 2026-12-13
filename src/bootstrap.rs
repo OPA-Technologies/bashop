@@ -134,7 +134,6 @@ pub fn prompt_sh(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> Strin
     let sgr = |rgb: (u8, u8, u8), gras: bool| {
       format!("{esc}[{};38;2;{};{};{}m", if gras { 1 } else { 0 }, rgb.0, rgb.1, rgb.2)
     };
-    let sgr_ital = |rgb: (u8, u8, u8)| format!("{esc}[3;38;2;{};{};{}m", rgb.0, rgb.1, rgb.2);
     let reset = format!("{esc}[0m");
     format!(
       "{esc}]133;D;$?\u{7}{esc}]133;A{esc}\\\\{fond}{user}$__bashop_user@$__bashop_host{reset} {chem}${{PWD}}{reset} {suf}{suffixe}{reset}{esc}]133;B{esc}\\\\",
