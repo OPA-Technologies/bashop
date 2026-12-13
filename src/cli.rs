@@ -62,7 +62,7 @@ pub enum Command
     /// (utilisé en shell imbriqué, ex. `sudo -i`) ; à `eval`er.
     Prompt
       {
-        /// Shell ciblé (bash, zsh, powershell, cmd).
+        /// Shell ciblé (bash, zsh, sh, powershell, cmd).
         #[arg(long, default_value = "bash")]
         shell: String,
       },

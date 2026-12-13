@@ -104,7 +104,7 @@ impl Shell
 
 /// Indique si un exécutable (nu ou suffixé `.exe`/`.cmd`) est présent dans le
 /// `PATH`.
-fn dans_path(programme: &str) -> bool
+pub fn dans_path(programme: &str) -> bool
   {
     let Some(chemin) = std::env::var_os("PATH")
       else

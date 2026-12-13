@@ -118,6 +118,49 @@ pub fn prompt_bash(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> Str
     )
   }
 
+/// Construit la chaîne `PS1` POSIX (sh/ash) pour un thème donné.
+///
+/// En ash, `PS1` subit seulement l'**expansion de paramètres** à chaque prompt
+/// (pas de substitution de commande) : on émet donc `OSC 133;D;$?` en faisant
+/// expanser `$?` **dans** la séquence, puis `133;A`/`133;B` autour du texte.
+/// Pas de `133;C` (pas de hook « commande lancée » en POSIX) : l'état
+/// « commande en cours » passe par le repli « idle ». Pas de `\[ \]` en ash :
+/// les séquences SGR embarquent un vrai caractère ESC.
+pub fn prompt_sh(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> String
+  {
+    let esc = '\u{1b}';
+    let accent = palette.prompt_fg.tuple();
+    let fond = palette.prompt_bg.tuple();
+    let sgr = |rgb: (u8, u8, u8), gras: bool| {
+      format!("{esc}[{};38;2;{};{};{}m", if gras { 1 } else { 0 }, rgb.0, rgb.1, rgb.2)
+    };
+    let sgr_ital = |rgb: (u8, u8, u8)| format!("{esc}[3;38;2;{};{};{}m", rgb.0, rgb.1, rgb.2);
+    let reset = format!("{esc}[0m");
+    format!(
+      "{esc}]133;D;$?\u{7}{esc}]133;A{esc}\\\\{fond}{user}$__bashop_user@$__bashop_host{reset} {chem}${{PWD}}{reset} {suf}{suffixe}{reset}{esc}]133;B{esc}\\\\",
+      esc = esc,
+      fond = format!("{esc}[48;2;{};{};{}m", fond.0, fond.1, fond.2),
+      user = sgr(accent, true),
+      chem = sgr(palette.prompt_chemin.tuple(), false),
+      suf = sgr(accent, true),
+      suffixe = suffixe_cadre(glyphe, largeur_suffixe),
+    )
+  }
+
+/// Corps de démarrage POSIX sh (ash/dash) : calcule le privilège et publie
+/// l'OSC 1337 **une fois** au sourcing de `$ENV`, puis pose `PS1` (le `133;D;$?`
+/// est expansé par le shell à chaque prompt).
+pub fn script_prompt_sh(palette: &Palette, glyphe: &str, largeur_suffixe: u16, ligne_vide: bool) -> String
+  {
+    let mut rc = String::new();
+    rc.push_str(CALCUL_PRIVILEGE);
+    rc.push_str("__bashop_host=$(hostname 2>/dev/null || echo hote)\n");
+    rc.push_str(PUBLIER_PRIVILEGE);
+    rc.push_str(bloc_ligne_vide(ligne_vide));
+    rc.push_str(&format!("PS1='{}'\n", prompt_sh(palette, glyphe, largeur_suffixe)));
+    rc
+  }
+
 /// Construit la chaîne `PROMPT` de zsh pour un thème donné.
 pub fn prompt_zsh(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> String
   {
@@ -510,7 +553,7 @@ pub fn bloc_powershell() -> String
 pub fn bloc_systeme() -> String
   {
     format!(
-      "{debut}\n{detection}if [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ] && command -v bashop >/dev/null 2>&1 && bashop _nested\nthen\n  case \"$-\" in\n    *i*)\n      if [ -n \"${{BASH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell bash)\"\n      elif [ -n \"${{ZSH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell zsh)\"\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
+      "{debut}\n{detection}if [ -z \"${{BASHOP_ACTIVE:-}}\" ] && [ -z \"${{BASHOP_DISABLE:-}}\" ] && command -v bashop >/dev/null 2>&1 && bashop _nested\nthen\n  case \"$-\" in\n    *i*)\n      if [ -n \"${{BASH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell bash)\"\n      elif [ -n \"${{ZSH_VERSION:-}}\" ]\n      then\n        eval \"$(bashop prompt --shell zsh)\"\n      else\n        eval \"$(bashop prompt --shell sh)\"\n      fi\n      ;;\n  esac\nfi\n{fin}\n",
       debut = MARQUE_DEBUT,
       detection = DETECTION_CONSOLE,
       fin = MARQUE_FIN,
@@ -654,6 +697,29 @@ mod tests
         assert!(rc.contains(".bash_profile"));
         assert!(rc.contains("${HOME}/.bashrc"), "le .bashrc doit toujours être lu : {rc}");
         assert!(rc.contains("/etc/bash.bashrc"));
+      }
+
+    #[test]
+    fn le_prompt_sh_est_posix_et_emet_les_osc_133()
+      {
+        let p = p();
+        let ps1 = prompt_sh(&p, ">>", 6);
+        // 133;D avec $? expansé dans PS1 (pas de command substitution en ash)
+        assert!(ps1.contains("\u{1b}]133;D;$?\u{7}"), "133;D;$? absent : {ps1:?}");
+        assert!(ps1.contains("\u{1b}]133;A"), "133;A absent : {ps1:?}");
+        assert!(ps1.contains("\u{1b}]133;B"), "133;B absent : {ps1:?}");
+        assert!(!ps1.contains("\\["), "pas de \\[ \\] en ash : {ps1:?}");
+        assert!(!ps1.contains("$("), "pas de command substitution en ash : {ps1:?}");
+        let rc = script_prompt_sh(&p, ">>", 6, true);
+        assert!(rc.contains("PS1='"));
+        assert!(rc.contains("1337;Bashop;"));
+      }
+
+    #[test]
+    fn le_bloc_systeme_a_une_branche_sh()
+      {
+        let bloc = bloc_systeme();
+        assert!(bloc.contains("bashop prompt --shell sh"), "branche sh absente : {bloc}");
       }
 
     #[test]

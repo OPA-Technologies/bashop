@@ -123,9 +123,10 @@ fn main() -> Result<()>
               {
                 "bash" => print!("{}", bootstrap::script_prompt_bash(&palette, glyphe, config.suffix_width, ligne_vide)),
                 "zsh" => print!("{}", bootstrap::script_prompt_zsh(&palette, glyphe, config.suffix_width, ligne_vide)),
+                "sh" | "ash" | "dash" => print!("{}", bootstrap::script_prompt_sh(&palette, glyphe, config.suffix_width, ligne_vide)),
                 "powershell" | "pwsh" => print!("{}", bootstrap::script_prompt_powershell(&palette, glyphe, config.suffix_width, ligne_vide)),
                 "cmd" => print!("{}", bootstrap::prompt_cmd(&palette, glyphe, config.suffix_width, None)),
-                _ => eprintln!("Shell non pris en charge pour prompt : {shell} (attendu : bash, zsh, powershell, cmd)"),
+                _ => eprintln!("Shell non pris en charge pour prompt : {shell} (attendu : bash, zsh, sh, powershell, cmd)"),
               }
           }
         Command::Capture { state } =>
@@ -178,6 +179,6 @@ fn afficher_template(nom: &str)
         Shell::Zsh => println!("{}", bootstrap::prompt_zsh(&palette, theme.suffixe.glyphe, largeur)),
         Shell::PowerShell => println!("{}", bootstrap::script_prompt_powershell(&palette, theme.suffixe.glyphe, largeur, true)),
         Shell::Cmd => println!("{}", bootstrap::prompt_cmd(&palette, theme.suffixe.glyphe, largeur, None)),
-        Shell::Sh => println!("Aucun template de prompt pour « {} ».", shell.nom()),
+        Shell::Sh => println!("{}", bootstrap::prompt_sh(&palette, theme.suffixe.glyphe, largeur)),
       }
   }

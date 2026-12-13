@@ -50,6 +50,8 @@ enum RcPrepare
     Zdotdir(PathBuf),
     /// Profil PowerShell (`-NoProfile -Command ". <fichier>"`).
     ProfilPs(PathBuf),
+    /// Fichier `ENV` (sh/ash : lu par le shell interactif POSIX).
+    Env(PathBuf),
   }
 
 /// Lance un shell à l'intérieur du cadre permanent.
@@ -59,10 +61,17 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       {
         bail!("Bashop est déjà actif : cadre imbriqué refusé (utilisez BASHOP_DISABLE=1).");
       }
-    let shell = shell_demande
+    let mut shell = shell_demande
       .as_deref()
       .and_then(Shell::par_nom)
       .unwrap_or_else(Shell::depuis_environnement);
+    // Repli : si le shell détecté/demandé est absent du PATH (ex. bash absent
+    // sur SRM), retomber sur `sh` (ash) s'il est disponible.
+    if !crate::shells::dans_path(&shell.programme_lance().to_string_lossy())
+      && crate::shells::dans_path("sh")
+      {
+        shell = Shell::Sh;
+      }
     let theme = theme::resoudre(&config.theme, crate::detect::privilege());
     let palette = theme::palette(&theme, &config.couleurs);
 
@@ -98,6 +107,10 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
           commande.arg("-NoProfile");
           commande.arg("-Command");
           commande.arg(format!(". '{}'", chemin.display()));
+        }
+        Some(RcPrepare::Env(chemin)) => {
+          // sh/ash interactif lit $ENV à chaque démarrage.
+          commande.env("ENV", chemin);
         }
         None => {}
       }
@@ -2504,6 +2517,11 @@ fn preparer_rc(shell: Shell, palette: &Palette, glyphe: &str, largeur_suffixe: u
           std::fs::write(&chemin, crate::bootstrap::profil_powershell(palette, glyphe, largeur_suffixe, ligne_vide)).ok()?;
           Some(RcPrepare::ProfilPs(chemin))
         }
+        Shell::Sh => {
+          let chemin = dossier.join("env");
+          std::fs::write(&chemin, crate::bootstrap::script_prompt_sh(palette, glyphe, largeur_suffixe, ligne_vide)).ok()?;
+          Some(RcPrepare::Env(chemin))
+        }
         _ => None,
       }
   }
@@ -2527,6 +2545,13 @@ fn nettoyer_rc(rc: Option<RcPrepare>)
           let _ = std::fs::remove_dir(&dossier);
         }
         Some(RcPrepare::ProfilPs(chemin)) => {
+          let _ = std::fs::remove_file(&chemin);
+          if let Some(parent) = chemin.parent()
+            {
+              let _ = std::fs::remove_dir(parent);
+            }
+        }
+        Some(RcPrepare::Env(chemin)) => {
           let _ = std::fs::remove_file(&chemin);
           if let Some(parent) = chemin.parent()
             {
