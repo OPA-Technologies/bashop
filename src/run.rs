@@ -109,8 +109,10 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
           commande.arg(format!(". '{}'", chemin.display()));
         }
         Some(RcPrepare::Env(chemin)) => {
-          // sh/ash interactif lit $ENV à chaque démarrage.
+          // sh/ash interactif lit $ENV à chaque démarrage ; -i explicite car
+          // busybox ash ne détecte pas toujours l'interactivité via le pty.
           commande.env("ENV", chemin);
+          commande.arg("-i");
         }
         None => {}
       }
