@@ -118,45 +118,34 @@ pub fn prompt_bash(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> Str
     )
   }
 
-/// Construit la chaîne `PS1` POSIX (sh/ash) pour un thème donné.
-///
-/// En ash, `PS1` subit seulement l'**expansion de paramètres** à chaque prompt
-/// (pas de substitution de commande) : on émet donc `OSC 133;D;$?` en faisant
-/// expanser `$?` **dans** la séquence, puis `133;A`/`133;B` autour du texte.
-/// Pas de `133;C` (pas de hook « commande lancée » en POSIX) : l'état
-/// « commande en cours » passe par le repli « idle ». Pas de `\[ \]` en ash :
-/// les séquences SGR embarquent un vrai caractère ESC.
+/// Construit la chaîne `PS1` POSIX (sh/ash) pour un thème donné : les marqueurs
+/// `OSC 133` entourent le `PS1` existant (`${PS1}`), qui provient du
+/// `.profile` de la machine — ash n'expansant pas les variables nommées dans
+/// `PS1`, on ne génère pas de prompt custom en sh.
 pub fn prompt_sh(palette: &Palette, glyphe: &str, largeur_suffixe: u16) -> String
   {
     let esc = '\u{1b}';
-    let accent = palette.prompt_fg.tuple();
-    let fond = palette.prompt_bg.tuple();
-    let sgr = |rgb: (u8, u8, u8), gras: bool| {
-      format!("{esc}[{};38;2;{};{};{}m", if gras { 1 } else { 0 }, rgb.0, rgb.1, rgb.2)
-    };
-    let reset = format!("{esc}[0m");
-    format!(
-      "{esc}]133;D;$?\u{7}{esc}]133;A{esc}\\\\{fond}{user}$__bashop_user@$__bashop_host{reset} {chem}${{PWD}}{reset} {suf}{suffixe}{reset}{esc}]133;B{esc}\\\\",
-      esc = esc,
-      fond = format!("{esc}[48;2;{};{};{}m", fond.0, fond.1, fond.2),
-      user = sgr(accent, true),
-      chem = sgr(palette.prompt_chemin.tuple(), false),
-      suf = sgr(accent, true),
-      suffixe = suffixe_cadre(glyphe, largeur_suffixe),
-    )
+    let _ = (palette, glyphe, largeur_suffixe);
+    // `\$?` : le $? reste littéral dans PS1 (expansé par le shell à chaque prompt).
+    let protege = "\\$";
+    format!("{esc}]133;D;{protege}?\u{7}{esc}]133;A{esc}\\\"${{PS1}}{esc}]133;B{esc}\\\\")
   }
 
-/// Corps de démarrage POSIX sh (ash/dash) : calcule le privilège et publie
-/// l'OSC 1337 **une fois** au sourcing de `$ENV`, puis pose `PS1` (le `133;D;$?`
-/// est expansé par le shell à chaque prompt).
+/// Corps de démarrage POSIX sh (ash/dash) : source le `.profile` (qui fournit
+/// le `PS1` opérationnel de la machine), calcule le privilège, publie l'OSC
+/// 1337, puis entoure le `PS1` des marqueurs `OSC 133` (`133;D;$?` est expansé
+/// par le shell à chaque prompt ; `$?` est protégé à l'assignation).
 pub fn script_prompt_sh(palette: &Palette, glyphe: &str, largeur_suffixe: u16, ligne_vide: bool) -> String
   {
     let mut rc = String::new();
+    // Neutralise le bloc bashop éventuellement présent dans le .profile.
+    rc.push_str("BASHOP_ACTIVE=1\nexport BASHOP_ACTIVE\n");
+    rc.push_str("if [ -f \"${HOME}/.profile\" ]; then . \"${HOME}/.profile\"; fi\n");
     rc.push_str(CALCUL_PRIVILEGE);
     rc.push_str("__bashop_host=$(hostname 2>/dev/null || echo hote)\n");
     rc.push_str(PUBLIER_PRIVILEGE);
     rc.push_str(bloc_ligne_vide(ligne_vide));
-    rc.push_str(&format!("PS1='{}'\n", prompt_sh(palette, glyphe, largeur_suffixe)));
+    rc.push_str(&format!("PS1=\"{}\"\n", prompt_sh(palette, glyphe, largeur_suffixe)));
     rc
   }
 
@@ -699,18 +688,18 @@ mod tests
       }
 
     #[test]
-    fn le_prompt_sh_est_posix_et_emet_les_osc_133()
+    fn le_prompt_sh_entoure_le_ps1_existant_des_marqueurs_133()
       {
         let p = p();
         let ps1 = prompt_sh(&p, ">>", 6);
-        // 133;D avec $? expansé dans PS1 (pas de command substitution en ash)
-        assert!(ps1.contains("\u{1b}]133;D;$?\u{7}"), "133;D;$? absent : {ps1:?}");
-        assert!(ps1.contains("\u{1b}]133;A"), "133;A absent : {ps1:?}");
-        assert!(ps1.contains("\u{1b}]133;B"), "133;B absent : {ps1:?}");
-        assert!(!ps1.contains("\\["), "pas de \\[ \\] en ash : {ps1:?}");
-        assert!(!ps1.contains("$("), "pas de command substitution en ash : {ps1:?}");
+        // 133;D;$? expansé dans PS1 à chaque prompt, PS1 existant conservé.
+        assert!(ps1.contains("\u{1b}]133;D;\\$?\u{7}"), "133;D;\\$? absent : {ps1:?}");
+        assert!(ps1.contains("${PS1}"), "le PS1 existant doit être conservé : {ps1:?}");
+        assert!(ps1.contains("\u{1b}]133;A") && ps1.contains("\u{1b}]133;B"));
         let rc = script_prompt_sh(&p, ">>", 6, true);
-        assert!(rc.contains("PS1='"));
+        assert!(rc.contains(". \"${HOME}/.profile\""), "le .profile doit être sourcé : {rc}");
+        assert!(rc.contains("BASHOP_ACTIVE=1"), "protection anti-récursion : {rc}");
+        assert!(rc.contains("PS1=\""));
         assert!(rc.contains("1337;Bashop;"));
       }
 
