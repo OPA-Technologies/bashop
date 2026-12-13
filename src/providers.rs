@@ -8,7 +8,7 @@
 use std::ffi::CStr;
 use std::net::{IpAddr, UdpSocket};
 use std::sync::OnceLock;
-use std::time::Instant;
+use crate::temps::InstantSrm as Instant;
 
 /// Nom d'utilisateur courant, résolu une fois.
 pub fn utilisateur() -> String
@@ -296,12 +296,47 @@ pub fn code_pays() -> String
     .clone()
   }
 
+/// Instant courant en `OffsetDateTime`, **sans passer par le vDSO** : sur les
+/// vieux kernels ARM (ex. SRM 4.4), `clock_gettime(CLOCK_REALTIME)` via le
+/// vDSO échoue (EINVAL) et `SystemTime::now()` panique. On lit l'heure par
+/// l'appel système direct ; l'offset local vient de `/etc/localtime` (pas de
+/// horloge impliquée). Hors Linux, repli sur `now_local()`.
+fn maintenant_reel() -> time::OffsetDateTime
+  {
+    #[cfg(target_os = "linux")]
+      {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let r = unsafe { libc::syscall(libc::SYS_clock_gettime, libc::CLOCK_REALTIME, &mut ts) };
+        if r == 0 && ts.tv_sec > 0
+          {
+            if let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(ts.tv_sec as i64)
+              {
+                return match time::UtcOffset::current_local_offset()
+                  {
+                    Ok(off) => utc.to_offset(off),
+                    Err(_) => utc,
+                  };
+              }
+          }
+      }
+    // Hors Linux, repli sur now_local ; sur Linux si l'appel système échoue
+    // (ne devrait pas arriver), epoch plutôt qu'un panic.
+    #[cfg(target_os = "linux")]
+      {
+        return time::OffsetDateTime::UNIX_EPOCH;
+      }
+    #[cfg(not(target_os = "linux"))]
+      {
+        time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+      }
+  }
+
 /// Date et heure locales (complètes) et UTC (jour mois heure minute).
 pub fn horloge() -> (String, String)
   {
     let local_format = time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]:[second]");
     let utc_format = time::macros::format_description!("[day]/[month] [hour]:[minute]");
-    let maintenant = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    let maintenant = maintenant_reel();
     let local = maintenant.format(&local_format).unwrap_or_default();
     let utc = maintenant.to_offset(time::UtcOffset::UTC).format(&utc_format).unwrap_or_default();
     (local, utc)
@@ -311,8 +346,7 @@ pub fn horloge() -> (String, String)
 pub fn heure() -> String
   {
     let format = time::macros::format_description!("[hour]:[minute]:[second]");
-    let maintenant = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
-    maintenant.format(&format).unwrap_or_default()
+    maintenant_reel().format(&format).unwrap_or_default()
   }
 
 /// Drapeau (indicateurs régionaux Unicode) d'un code pays à deux lettres.

@@ -34,4 +34,5 @@ pub mod run;
 pub mod safety;
 pub mod shells;
 pub mod term;
+pub mod temps;
 pub mod theme;

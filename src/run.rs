@@ -9,7 +9,10 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+// Sur les vieux kernels (SRM), le vDSO est bogué : Instant::now() panique.
+// On utilise InstantSrm (CLOCK_MONOTONIC par appel système direct).
+use crate::temps::InstantSrm as Instant;
 
 use anyhow::{Result, bail};
 use crossterm::event::{
