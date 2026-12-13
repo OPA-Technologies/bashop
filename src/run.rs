@@ -16,7 +16,7 @@ use crate::temps::InstantSrm as Instant;
 
 use anyhow::{Result, bail};
 use crossterm::event::{
-  self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, Event, KeyCode, KeyEvent,
+  DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, Event, KeyCode, KeyEvent,
   KeyEventKind, KeyModifiers, KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind,
   PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
@@ -233,6 +233,7 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       titre_hote: String::new(),
       forme_curseur_hote: None,
       attente_osc52: Vec::new(),
+      tampon_entree: Vec::new(),
     };
 
     let resultat = app.boucle(&mut terminal);
@@ -334,6 +335,8 @@ struct App
     /// Touches en attente de confirmation : une réponse `OSC 52` du terminal
     /// hôte arrivant sur stdin est forwardée à l'enfant (session ssh imbriquée).
     attente_osc52: Vec<KeyEvent>,
+    /// Octets d'entrée non encore décodés (séquence potentiellement tronquée).
+    tampon_entree: Vec<u8>,
   }
 
 impl App
@@ -390,27 +393,36 @@ impl App
               {
                 break;
               }
-            if event::poll(Duration::from_millis(30))?
+            // Entrée : poll(2) direct + décodage maison (crossterm::event
+            // panique sur les vieux kernels à vDSO bogué via Instant::now).
+            if crate::entree::attendre(Duration::from_millis(30))?
               {
-                match event::read()?
+                let octets = crate::entree::lire_disponible()?;
+                self.tampon_entree.extend_from_slice(&octets);
+                let (events, consommé) = crate::entree::decoder(&self.tampon_entree, false);
+                self.tampon_entree.drain(..consommé);
+                for event in events
                   {
-                    Event::Key(touche) if touche.kind != KeyEventKind::Release => {
-                      self.touche_avec_osc52(touche)?;
-                      sale = true;
-                    }
-                    Event::Resize(largeur, hauteur) => {
-                      self.redimensionner(largeur, hauteur)?;
-                      sale = true;
-                    }
-                    Event::Paste(texte) => {
-                      self.coller(&texte)?;
-                      sale = true;
-                    }
-                    Event::Mouse(souris) => {
-                      self.souris(terminal, &souris)?;
-                      sale = true;
-                    }
-                    _ => {}
+                    match event
+                      {
+                        Event::Key(touche) if touche.kind != KeyEventKind::Release => {
+                          self.touche_avec_osc52(touche)?;
+                          sale = true;
+                        }
+                        Event::Resize(largeur, hauteur) => {
+                          self.redimensionner(largeur, hauteur)?;
+                          sale = true;
+                        }
+                        Event::Paste(texte) => {
+                          self.coller(&texte)?;
+                          sale = true;
+                        }
+                        Event::Mouse(souris) => {
+                          self.souris(terminal, &souris)?;
+                          sale = true;
+                        }
+                        _ => {}
+                      }
                   }
               }
             if self.auto_defilement()

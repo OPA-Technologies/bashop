@@ -22,6 +22,7 @@ pub mod cli;
 pub mod config;
 pub mod config_ui;
 pub mod detect;
+pub mod entree;
 pub mod frame;
 pub mod host;
 pub mod install;

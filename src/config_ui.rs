@@ -17,7 +17,7 @@
 
 use crate::config::{self, Config};
 use crate::theme::Rgb;
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
@@ -487,16 +487,27 @@ fn boucle(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, formulaire: &mu
     loop
       {
         terminal.draw(|frame| dessiner(frame, formulaire))?;
-        match event::read()?
+        // poll(2) + décodage maison : crossterm::event::read panique sur les
+        // vieux kernels à vDSO bogué (Instant::now dans PollTimeout).
+        if !crate::entree::attendre(std::time::Duration::from_millis(250))?
           {
-            Event::Key(touche) => {
-              if formulaire.traiter(touche)
-                {
-                  return Ok(formulaire.vers_config());
+            continue;
+          }
+        let octets = crate::entree::lire_disponible()?;
+        let (events, _) = crate::entree::decoder(&octets, true);
+        for event in events
+          {
+            match event
+              {
+                Event::Key(touche) => {
+                  if formulaire.traiter(touche)
+                    {
+                      return Ok(formulaire.vers_config());
+                    }
                 }
-            }
-            Event::Resize(_, _) | Event::FocusGained | Event::FocusLost => continue,
-            _ => {}
+                Event::Resize(_, _) | Event::FocusGained | Event::FocusLost => continue,
+                _ => {}
+              }
           }
       }
   }
