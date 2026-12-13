@@ -10,8 +10,8 @@ use clap::{Parser, Subcommand};
 #[command(name = "bashop", about = "Cadre terminal permanent et prompt thémé", disable_version_flag = true)]
 pub struct Cli
   {
-    /// Imprime le copyright et ` Version <statut> <date> [<bundle>]` (2 lignes
-    /// sur stderr, la 2ème en rouge foncé) puis sort.
+    /// Imprime le copyright puis `\tVersion <version> (<statut>) <date> [<bundle>]`
+    /// (2 lignes sur stderr, la 2ème en rouge foncé) et sort.
     #[arg(short = 'v', short_alias = 'V', long = "version")]
     pub version: bool,
 

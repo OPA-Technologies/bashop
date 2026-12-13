@@ -545,8 +545,9 @@ Dépendances : `op-tui` (**path**, dépôt de primitives TUI dans
   `Cargo.toml`), `BASHOP_STATUS` (statut de la release) et `BASHOP_DATE`
   (`jj-mm-yyyy`). `bashop -v` / `-V` / `--version` écrit **deux lignes sur
   stderr** (format skill `opa-structure-projets`) : `bashop : (C) <année> OPA
-  Technologies, All right reserved`, puis en **rouge foncé** ` Version
-  <statut> <date> [<os>-<arch>[-musl>]` (le bundle = cible de compilation).
+  Technologies, All right reserved`, puis en **rouge foncé** `\tVersion
+  <version> (<statut>) <date> [<os>-<arch>[-musl>]` (le bundle = cible de
+  compilation).
 - Compilation croisée via `cargo zigbuild` (zig) pour les cibles non natives.
 - Compilation locale = option de **développement** uniquement.
 

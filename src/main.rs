@@ -18,7 +18,8 @@ fn main() -> Result<()>
         let bundle = format!("[{}-{}{variante}]", std::env::consts::OS, std::env::consts::ARCH);
         eprintln!("bashop : (C) {annee} OPA Technologies, All right reserved");
         eprintln!(
-          "\x1b[31m Version {} {} {bundle}\x1b[0m",
+          "\x1b[31m\tVersion {} ({}) {} {bundle}\x1b[0m",
+          bashop::BASHOP_VERSION,
           bashop::BASHOP_STATUS,
           bashop::BASHOP_DATE
         );
