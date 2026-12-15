@@ -488,3 +488,29 @@ mod tests
         assert!(matches!(&evs[0], Event::Paste(t) if t == "xy"));
       }
   }
+
+#[cfg(test)]
+mod tests_depassement
+  {
+    use super::*;
+
+    #[test]
+    fn la_taille_consommee_ne_depasse_pas_le_buffer()
+      {
+        for seq in [
+          &b"\x1b[<0;10;5M"[..],      // clic gauche SGR (11 octets)
+          &b"\x1b[<0;10;5m"[..],      // release
+          &b"\x1b[<64;3;2M"[..],      // molette up
+          &b"\x1b[A"[..],             // flèche haut (3 octets)
+          &b"\x1b[21~"[..],           // F10
+          &b"\x1bOP"[..],             // F1 (SS3)
+          &b"\x1b[200~abc\x1b[201~"[..], // paste
+          &b"\x1ba"[..],              // alt+a
+        ]
+          {
+            let (evs, consommé) = decoder(seq, false);
+            assert!(consommé <= seq.len(), "seq {seq:?}: consommé={consommé} > len={}", seq.len());
+            assert!(!evs.is_empty() || seq == b"\x1b[", "seq {seq:?} non décodé");
+          }
+      }
+  }
