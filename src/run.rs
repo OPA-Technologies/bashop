@@ -395,11 +395,22 @@ impl App
               }
             // Entrée : poll(2) direct + décodage maison (crossterm::event
             // panique sur les vieux kernels à vDSO bogué via Instant::now).
+            let mut force = false;
             if crate::entree::attendre(Duration::from_millis(30))?
               {
                 let octets = crate::entree::lire_disponible()?;
                 self.tampon_entree.extend_from_slice(&octets);
-                let (events, consommé) = crate::entree::decoder(&self.tampon_entree, false);
+              }
+            else if self.tampon_entree.as_slice() == b"\x1b"
+              {
+                // ESC isolé (rien d'autre arrivé pendant le délai) : on le
+                // force en touche Échap au lieu de le laisser bloquer le tampon.
+                force = true;
+              }
+            if !self.tampon_entree.is_empty()
+              {
+                let (events, consommé) = crate::entree::decoder(&self.tampon_entree, force);
+                let consommé = consommé.min(self.tampon_entree.len());
                 self.tampon_entree.drain(..consommé);
                 for event in events
                   {

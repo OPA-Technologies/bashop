@@ -147,28 +147,39 @@ fn decoder_echappement(seq: &[u8]) -> Option<(Event, usize)>
                 b'Q' => KeyCode::F(2),
                 b'R' => KeyCode::F(3),
                 b'S' => KeyCode::F(4),
+                // SS3 inconnu (lettre finale) : consommé et ignoré, pour ne
+                // jamais bloquer le tampon.
+                c if (0x40..=0x7e).contains(&c) => KeyCode::Null,
                 _ => return None,
               };
             Some((Event::Key(KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Press)), 3))
           }
-        b'\x1b' => None, // double ESC : géré par l'appelant
+        // Double ESC : on émet Échap et on n'en consomme qu'un — sinon le
+        // tampon resterait bloqué sur "ESC ESC" (force=false) et aucune
+        // touche suivante ne serait plus décodée.
+        b'\x1b' => Some((Event::Key(KeyEvent::new_with_kind(KeyCode::Esc, KeyModifiers::NONE, KeyEventKind::Press)), 1)),
         c =>
           {
-            // Alt+car : ESC puis caractère.
-            let code = if c < 0x20
+            // Alt+touche : ESC puis caractère. Les caractères de contrôle
+            // spéciaux gardent leur identité (Alt+Entrée = ESC CR, etc.).
+            let (code, mods, taille_car) = match c
               {
-                KeyCode::Char((b'a' + c - 1) as char)
-              }
-            else
-              {
-                let taille = utf8_taille(c).min(seq.len() - 1);
-                match std::str::from_utf8(&seq[1..1 + taille])
+                0x0d | 0x0a => (KeyCode::Enter, KeyModifiers::ALT, 1),
+                0x09 => (KeyCode::Tab, KeyModifiers::ALT, 1),
+                0x7f => (KeyCode::Backspace, KeyModifiers::ALT, 1),
+                c if c < 0x20 => (KeyCode::Char((b'a' + c - 1) as char), KeyModifiers::ALT | KeyModifiers::CONTROL, 1),
+                _ =>
                   {
-                    Ok(s) => KeyCode::Char(s.chars().next().unwrap_or('?')),
-                    Err(_) => KeyCode::Char('?'),
+                    let t = utf8_taille(c).min(seq.len() - 1);
+                    let code = match std::str::from_utf8(&seq[1..1 + t])
+                      {
+                        Ok(s) => KeyCode::Char(s.chars().next().unwrap_or('?')),
+                        Err(_) => KeyCode::Char('?'),
+                      };
+                    (code, KeyModifiers::ALT, t)
                   }
               };
-            Some((Event::Key(KeyEvent::new_with_kind(code, KeyModifiers::ALT, KeyEventKind::Press)), 1 + 1))
+            Some((Event::Key(KeyEvent::new_with_kind(code, mods, KeyEventKind::Press)), 1 + taille_car))
           }
       }
   }
@@ -184,7 +195,7 @@ fn decoder_csi(seq: &[u8]) -> Option<(Event, usize)>
           {
             let contenu = &seq[4..fin];
             let texte = String::from_utf8_lossy(contenu).to_string();
-            return Some((Event::Paste(texte), fin + 5));
+            return Some((Event::Paste(texte), fin + b"\x1b[201~".len()));
           }
         return None; // on attend la suite
       }
@@ -193,9 +204,14 @@ fn decoder_csi(seq: &[u8]) -> Option<(Event, usize)>
       {
         return decoder_souris_sgr(seq);
       }
-    // Paramètres numériques jusqu'à la lettre finale.
+    // Paramètres (0x30-0x3f) puis intermédiaires (0x20-0x2f) jusqu'à la
+    // lettre finale (0x40-0x7e) — structure CSI standard.
     let mut i = 0usize;
-    while i < seq.len() && (seq[i].is_ascii_digit() || seq[i] == b';')
+    while i < seq.len() && (0x30..=0x3f).contains(&seq[i])
+      {
+        i += 1;
+      }
+    while i < seq.len() && (0x20..=0x2f).contains(&seq[i])
       {
         i += 1;
       }
@@ -204,6 +220,10 @@ fn decoder_csi(seq: &[u8]) -> Option<(Event, usize)>
         return None; // séquence tronquée, attendre la suite
       }
     let finale = seq[i];
+    if !(0x40..=0x7e).contains(&finale)
+      {
+        return None; // octet anormal, attendre la suite
+      }
     let params: Vec<u32> = std::str::from_utf8(&seq[..i])
       .ok()?
       .split(';')
@@ -247,7 +267,8 @@ fn decoder_csi(seq: &[u8]) -> Option<(Event, usize)>
             21 => KeyCode::F(10),
             23 => KeyCode::F(11),
             24 => KeyCode::F(12),
-            _ => return None,
+            // `~` inconnu : consommé et ignoré (ne jamais bloquer le tampon).
+            _ => KeyCode::Null,
           },
         b'u' =>
           {
@@ -262,11 +283,11 @@ fn decoder_csi(seq: &[u8]) -> Option<(Event, usize)>
                 1..=26 => KeyCode::Char((b'a' + (c - 1) as u8) as char),
                 _ => KeyCode::Null,
               };
-            KeyCode::Char('\0') /* placeholder */;
-            let _ = code;
             return Some((Event::Key(KeyEvent::new_with_kind(code, mods, KeyEventKind::Press)), taille));
           }
-        _ => return None,
+        // Toute autre finale CSI (réponses DA/DSR du terminal, modes privés,
+        // etc.) : consommée et ignorée — elle ne doit jamais bloquer le tampon.
+        _ => KeyCode::Null,
       };
     Some((Event::Key(KeyEvent::new_with_kind(code, mods, KeyEventKind::Press)), taille))
   }
@@ -320,7 +341,7 @@ fn decoder_souris_sgr(seq: &[u8]) -> Option<(Event, usize)>
     if b & 16 != 0 { mods |= KeyModifiers::CONTROL; }
     Some((
       Event::Mouse(MouseEvent { kind, column: x.saturating_sub(1), row: y.saturating_sub(1), modifiers: mods }),
-      fin + 1 + 2, // +2 pour ESC [
+      fin + 1, // taille relative à seq (déjà dépourvu de ESC [) ; le +2 est ajouté par l'appelant
     ))
   }
 
@@ -376,5 +397,94 @@ mod tests
         let (evs, consommé) = decoder(b"a\x1b[", false);
         assert_eq!(evs.len(), 1);
         assert_eq!(consommé, 1, "le ESC [ tronqué ne doit pas être consommé");
+      }
+
+    #[test]
+    fn alt_entree_est_entree_plus_alt()
+      {
+        // Konsole envoie ESC CR pour Alt+Entrée : ce n'est PAS Alt+M.
+        let (evs, consommé) = decoder(b"\x1b\r", false);
+        assert_eq!(consommé, 2);
+        assert!(matches!(&evs[0], Event::Key(k) if k.code == KeyCode::Enter && k.modifiers.contains(KeyModifiers::ALT)));
+      }
+
+    #[test]
+    fn alt_controle_et_alt_backspace()
+      {
+        let (evs, _) = decoder(b"\x1b\x03\x1b\x7f", false);
+        assert!(matches!(&evs[0], Event::Key(k) if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) && k.modifiers.contains(KeyModifiers::ALT)));
+        assert!(matches!(&evs[1], Event::Key(k) if k.code == KeyCode::Backspace && k.modifiers.contains(KeyModifiers::ALT)));
+      }
+
+    #[test]
+    fn alt_caractere_utf8_conomme_toute_la_sequence()
+      {
+        // ESC é (3 octets) : Alt+é, rien ne doit rester dans le tampon.
+        let (evs, consommé) = decoder("\x1b\u{e9}".as_bytes(), false);
+        assert_eq!(consommé, 3);
+        assert!(matches!(&evs[0], Event::Key(k) if k.code == KeyCode::Char('é') && k.modifiers.contains(KeyModifiers::ALT)));
+      }
+
+    #[test]
+    fn molette_sgr_consomme_exactement_sa_sequence()
+      {
+        // Régression : la taille incluait 2 octets de trop (double +2 pour
+        // ESC [), ce qui faisait paniquer drain(..consommé) dans run.rs.
+        let seq = b"\x1b[<64;10;5M";
+        let (evs, consommé) = decoder(seq, false);
+        assert_eq!(consommé, seq.len(), "la molette doit consommer exactement ses {} octets", seq.len());
+        match &evs[0]
+          {
+            Event::Mouse(m) => assert!(matches!(m.kind, MouseEventKind::ScrollUp)),
+            _ => panic!("souris attendue"),
+          }
+      }
+
+    #[test]
+    fn molette_suivie_d_une_touche_ne_mange_pas_la_suite()
+      {
+        let seq = b"\x1b[<64;10;5Ma";
+        let (evs, consommé) = decoder(seq, false);
+        assert_eq!(consommé, seq.len());
+        assert_eq!(evs.len(), 2);
+        assert!(matches!(&evs[1], Event::Key(k) if k.code == KeyCode::Char('a')));
+      }
+
+    #[test]
+    fn double_esc_ne_bloque_pas_le_tampon()
+      {
+        // force=false : le premier ESC est consommé (plus de blocage), le
+        // second reste en attente de la suite — livré au batch suivant.
+        let (evs, consommé) = decoder(b"\x1b\x1b", false);
+        assert_eq!(consommé, 1);
+        assert!(matches!(&evs[0], Event::Key(k) if k.code == KeyCode::Esc));
+        // force=true (ESC isolé après le délai) : les deux sont délivrés.
+        let (evs, consommé) = decoder(b"\x1b\x1b", true);
+        assert_eq!(consommé, 2);
+        assert_eq!(evs.len(), 2);
+        assert!(evs.iter().all(|e| matches!(e, Event::Key(k) if k.code == KeyCode::Esc)));
+      }
+
+    #[test]
+    fn reponse_da_du_terminal_ne_bloque_pas_la_suite()
+      {
+        // Konsole répond ESC [ ? 1 ; 2 c à une requête DA : séquence CSI
+        // inconnue, elle doit être consommée (ignorée), pas bloquer le tampon.
+        let seq = b"\x1b[?1;2ca";
+        let (evs, consommé) = decoder(seq, false);
+        assert_eq!(consommé, seq.len());
+        assert_eq!(evs.len(), 2);
+        assert!(matches!(&evs[0], Event::Key(k) if k.code == KeyCode::Null));
+        assert!(matches!(&evs[1], Event::Key(k) if k.code == KeyCode::Char('a')));
+      }
+
+    #[test]
+    fn bracketed_paste_consomme_jusqu_au_tilde_final()
+      {
+        let seq = b"\x1b[200~xy\x1b[201~";
+        let (evs, consommé) = decoder(seq, false);
+        assert_eq!(consommé, seq.len(), "le ~ final du terminateur ne doit pas rester");
+        assert_eq!(evs.len(), 1);
+        assert!(matches!(&evs[0], Event::Paste(t) if t == "xy"));
       }
   }
