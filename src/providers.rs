@@ -788,10 +788,10 @@ fn debit_lisible(octets_par_seconde: f64) -> String
 fn formater_mesure(io: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
   {
     format!(
-      "IO {:>11}  Net ↓{:>11} ↑{:>11}  MEM {:>3}%  CPU {:>3.0}%",
-      debit_lisible(io),
+      "Net ↓{:>11} ↑{:>11}  IO {:>11}  MEM {:>3}%  CPU {:>3.0}%",
       debit_lisible(net_entree),
       debit_lisible(net_sortie),
+      debit_lisible(io),
       memoire,
       cpu
     )

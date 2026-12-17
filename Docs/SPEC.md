@@ -151,10 +151,11 @@ Barre pleine largeur à trois zones :
    À droite du code, des **badges discrets** signalent `⛶ plein écran` tant
    qu'une application occupe l'écran alterné, et `⇢ distant` lorsqu'une
    connexion distante (`ssh`/`telnet`) est en cours (voir §5).
-3. **Droite — compteurs système** compacts (io / réseau / mémoire / cpu),
+3. **Droite — compteurs système** compacts (réseau / io / mémoire / cpu),
    rafraîchis toutes les **0,5 s**, en **colonnes de largeur fixe** alignées à
    droite (chaque débit sur 11 caractères, `MEM`/`CPU` sur 3 + `%`) : la zone
    garde toujours la même largeur, aucun yoyo quand les valeurs changent.
+   Ordre des compteurs : **Net ↓/↑, IO, MEM, CPU**.
    Sources par OS : **Linux** = `/proc/stat`, `/proc/meminfo`,
    `/proc/diskstats`, `/proc/net/dev` ; **FreeBSD** = `sysctl`
    (`kern.cp_time`, `hw.physmem` + `vm.stats.vm.v_*`, `kern.devstat.all`

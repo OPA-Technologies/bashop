@@ -2627,7 +2627,7 @@ mod tests
           decalage: 0,
           overlay_decalage: 0,
           selection: None,
-          systeme: "IO       0 o/s  Net ↓      0 o/s ↑      0 o/s  MEM  20%  CPU   5%".to_string(),
+          systeme: "Net ↓      0 o/s ↑      0 o/s  IO       0 o/s  MEM  20%  CPU   5%".to_string(),
           overlay: None,
           notification: None,
           horodatage: None,
