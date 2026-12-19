@@ -1,11 +1,10 @@
 {
   "name": "bashop",
-  "version": "1.1.0",
+  "version": "1.3.5",
   "assets": [
-    { "os": "freebsd", "arch": "x86_64", "version": "1.1.0", "variante": "", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.1.0/bashop-1.1.0-freebsd-x86_64.tar.gz", "sha256": "2b9e79218446d8ec0cf4110b3270e9156f5f39e6859e47e23fe74674c9e33970" },
-    { "os": "linux", "arch": "armv7", "version": "1.1.0", "variante": "musl", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.1.0/bashop-1.1.0-linux-armv7-musl.tar.gz", "sha256": "15df515a17a988ec84b07ba4114897da2d9426a3573a03f77ffe483cb85d1ba6" },
-    { "os": "linux", "arch": "x86_64", "version": "1.1.0", "variante": "musl", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.1.0/bashop-1.1.0-linux-x86_64-musl.tar.gz", "sha256": "6559d3438fd5802092d52568644b71c09e369a2adf306005b359105423c4c940" },
-    { "os": "linux", "arch": "x86_64", "version": "1.1.0", "variante": "", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.1.0/bashop-1.1.0-linux-x86_64.tar.gz", "sha256": "0c62ee6ef11b457573e92b3c2a770192997ca21a5547bd606c2aa1c75f4ae643" },
-    { "os": "windows", "arch": "x86_64", "version": "1.1.0", "variante": "", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.1.0/bashop-1.1.0-windows-x86_64.zip", "sha256": "b357bd6591a9e4496a3a07a076db06c8fe57f6795173d447d5082306b782e303" }
+    { "os": "freebsd", "arch": "x86_64", "version": "1.3.5", "variante": "", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.3.5/bashop-1.3.5-freebsd-x86_64.tar.gz", "sha256": "c159c289d8181ee1cabd05a1005d34f77531fc9e027a073362421483af3fd514" },
+    { "os": "linux", "arch": "armv7", "version": "1.3.5", "variante": "musl", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.3.5/bashop-1.3.5-linux-armv7-musl.tar.gz", "sha256": "f3fad0836fe101c06ab67128f868315eac7bd8f68196390e3a18bee41371f54e" },
+    { "os": "linux", "arch": "x86_64", "version": "1.3.5", "variante": "musl", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.3.5/bashop-1.3.5-linux-x86_64-musl.tar.gz", "sha256": "883d52068cce7a33a43b3a2696e624bb9d4a58729b5686ae2a4d554fd5a3650e" },
+    { "os": "linux", "arch": "x86_64", "version": "1.3.5", "variante": "", "url": "https://github.com/OPA-Technologies/bashop/releases/download/v1.3.5/bashop-1.3.5-linux-x86_64.tar.gz", "sha256": "1b6e0f9a5e948f8596fcafa943a0ddb373ef0057db2639cc3a7077385a15f4f2" }
   ]
 }
