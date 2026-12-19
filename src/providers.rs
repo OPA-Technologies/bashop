@@ -799,15 +799,25 @@ fn parse_reseau(contenu: &str) -> (u64, u64)
     (recus, emis)
   }
 
-fn debit_lisible(octets_par_seconde: f64) -> String
+/// Formate un débit en **bits/s** (convention SI des débits réseau :
+/// 1 Kbit/s = 1000 bit/s) : unités `bit/s`, `Kbit/s`, `Mbit/s`, `Gbit/s`.
+/// Affiché pour Net ↓/↑ et IO dans `term_context` (les compteurs /proc sont en
+/// octets, d'où le × 8).
+fn debit_bits_lisible(octets_par_seconde: f64) -> String
   {
-    let unites = ["o/s", "Ko/s", "Mo/s", "Go/s"];
-    let mut valeur = octets_par_seconde;
+    let unites = ["bit/s", "Kbit/s", "Mbit/s", "Gbit/s"];
+    let mut valeur = octets_par_seconde * 8.0;
     let mut rang = 0;
-    while valeur >= 1024.0 && rang < unites.len() - 1
+    while valeur >= 1000.0 && rang < unites.len() - 1
       {
-        valeur /= 1024.0;
+        valeur /= 1000.0;
         rang += 1;
+      }
+    // Plafond d'affichage : jamais plus de 12 caractères (« 999.9 Gbit/s »),
+    // la colonne garde sa largeur fixe quoi qu'il arrive.
+    if rang == unites.len() - 1
+      {
+        valeur = valeur.min(999.9);
       }
     if rang == 0
       {
@@ -821,15 +831,15 @@ fn debit_lisible(octets_par_seconde: f64) -> String
 
 /// Formate les compteurs système en **colonnes de largeur fixe** (alignées à
 /// droite) : la zone droite de `term_context` garde toujours la même largeur,
-/// aucun yoyo quand les valeurs changent. Un débit lisible fait au plus 11
-/// caractères (« 1023.9 Go/s »).
+/// aucun yoyo quand les valeurs changent. Un débit lisible fait au plus 12
+/// caractères (« 999.9 Gbit/s »).
 fn formater_mesure(io: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
   {
     format!(
-      "Net ↓{:>11} ↑{:>11}  IO {:>11}  MEM {:>3}%  CPU {:>3.0}%",
-      debit_lisible(net_entree),
-      debit_lisible(net_sortie),
-      debit_lisible(io),
+      "Net ↓{:>12} ↑{:>12}  IO {:>12}  MEM {:>3}%  CPU {:>3.0}%",
+      debit_bits_lisible(net_entree),
+      debit_bits_lisible(net_sortie),
+      debit_bits_lisible(io),
       memoire,
       cpu
     )
@@ -1092,10 +1102,13 @@ mod tests
       }
 
     #[test]
-    fn les_debits_sont_lisibles()
+    fn les_debits_sont_lisibles_en_bits()
       {
-        assert_eq!(debit_lisible(512.0), "512 o/s");
-        assert_eq!(debit_lisible(1536.0), "1.5 Ko/s");
+        assert_eq!(debit_bits_lisible(0.0), "0 bit/s");
+        assert_eq!(debit_bits_lisible(512.0), "4.1 Kbit/s"); // 512 o/s * 8 = 4096 bit/s
+        assert_eq!(debit_bits_lisible(1536.0), "12.3 Kbit/s"); // 12288 bit/s
+        assert_eq!(debit_bits_lisible(125_000.0), "1.0 Mbit/s"); // 1 000 000 bit/s
+        assert_eq!(debit_bits_lisible(1024.0_f64.powi(3) * 1023.9), "999.9 Gbit/s");
       }
 
     #[test]

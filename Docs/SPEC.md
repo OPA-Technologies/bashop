@@ -120,7 +120,9 @@ centrale démarre à la ligne 2. La zone centrale a donc `N-2` lignes visibles.
 - Gauche : `OS + flavor`.
 - Centre : `user@host` avec `[FQDN IP]` (FQDN et IP réelle entre crochets), puis
   le **tty entre parenthèses en troisième position** (`(pts/3)`), sans le préfixe
-  `/dev/` ; omis si la session n'a pas de tty.
+  `/dev/` ; omis si la session n'a pas de tty. Sur terminal étroit, le bracket
+  `[FQDN IP]` est sacrifié **avant** le tty (jamais l'inverse) : le tty reste
+  visible même à 80 colonnes.
 - Droite : drapeau pays + `[code pays]`, date et heure locales.
 - Extra compact : heure UTC au format **jour/mois heure:minute**.
 - Le FQDN privilégie `hostname -f`, puis `hostname -d`, `dnsdomainname` et
@@ -155,7 +157,8 @@ Barre pleine largeur à trois zones :
    connexion distante (`ssh`/`telnet`) est en cours (voir §5).
 3. **Droite — compteurs système** compacts (réseau / io / mémoire / cpu),
    rafraîchis toutes les **0,5 s**, en **colonnes de largeur fixe** alignées à
-   droite (chaque débit sur 11 caractères, `MEM`/`CPU` sur 3 + `%`) : la zone
+   droite (chaque débit sur 12 caractères, en **bits/s** — `bit/s`, `Kbit/s`,
+   `Mbit/s`, `Gbit/s`, base 1000 — `MEM`/`CPU` sur 3 + `%`) : la zone
    garde toujours la même largeur, aucun yoyo quand les valeurs changent.
    Ordre des compteurs : **Net ↓/↑, IO, MEM, CPU**.
    Sources par OS : **Linux** = `/proc/stat`, `/proc/meminfo`,

@@ -88,6 +88,36 @@ fn centre_stat(identite: &str, fqdn: &str, ip: Option<&str>, tty: &str) -> Strin
     centre
   }
 
+/// Choisit la variante du champ central qui tient dans `zone` colonnes, **en
+/// préservant le tty** : on sacrifie d'abord le bracket `[FQDN IP]` (l'IP, puis
+/// le FQDN), jamais le `(tty)` en bout de chaîne. Avant, `repartir` tronquait le
+/// centre par la droite et coupait le tty en premier sur les terminaux étroits
+/// (à 80 colonnes, `(pts/3)` n'apparaissait jamais).
+fn choisir_centre(zone: usize, identite: &str, fqdn: &str, ip: Option<&str>, tty: &str) -> String
+  {
+    let tty_part = {
+      let t = tty.strip_prefix("/dev/").unwrap_or(tty);
+      if t.is_empty()
+        {
+          String::new()
+        }
+      else
+        {
+          format!(" ({t})")
+        }
+    };
+    let variantes = [
+      centre_stat(identite, fqdn, ip, tty),
+      centre_stat(identite, fqdn, None, tty),
+      format!("{identite}{tty_part}"),
+      identite.to_string(),
+    ];
+    variantes
+      .into_iter()
+      .find(|c| largeur_affichage(c) <= zone)
+      .unwrap_or_else(|| identite.to_string())
+  }
+
 /// Compose la ligne d'état complète.
 ///
 /// `identite` est fournie par l'appelant (identité dynamique sous reprise root)
@@ -101,13 +131,9 @@ fn centre_stat(identite: &str, fqdn: &str, ip: Option<&str>, tty: &str) -> Strin
 pub fn contenu(largeur: u16, identite: &str, capture: bool) -> String
   {
     let fqdn = providers::fqdn();
+    let ip = providers::adresse_ip();
+    let tty = providers::tty();
     let mut gauche = providers::os_flavor();
-    let mut centre = centre_stat(
-      identite,
-      &fqdn,
-      providers::adresse_ip().as_deref(),
-      &providers::tty(),
-    );
     let (local, utc) = providers::horloge();
     let pays = providers::code_pays();
     let drapeau = providers::drapeau(&pays);
@@ -126,8 +152,20 @@ pub fn contenu(largeur: u16, identite: &str, capture: bool) -> String
     if capture
       {
         gauche = providers::masquer(&gauche);
-        centre = providers::masquer(&centre);
         droite = providers::masquer(&droite);
+      }
+    // Zone réellement disponible pour le centre (mêmes règles que `repartir` :
+    // 1 colonne réservée à droite si non vide), calculée APRÈS masquage car
+    // `masquer` conserve les longueurs.
+    let reserve = if !droite.is_empty() && largeur > 1 { 1 } else { 0 };
+    let zone = (largeur as usize)
+      .saturating_sub(largeur_affichage(&gauche))
+      .saturating_sub(largeur_affichage(&droite))
+      .saturating_sub(reserve);
+    let mut centre = choisir_centre(zone, identite, &fqdn, ip.as_deref(), &tty);
+    if capture
+      {
+        centre = providers::masquer(&centre);
       }
     repartir(&gauche, &centre, &droite, largeur as usize)
   }
@@ -182,6 +220,22 @@ mod tests
         assert_eq!(c, "user@host [host.example.fr] (console)");
         let c = centre_stat("user@host", "host.example.fr", None, "");
         assert_eq!(c, "user@host [host.example.fr]");
+      }
+
+    #[test]
+    fn le_tty_survit_a_la_troncature_du_centre()
+      {
+        // Zone large : centre complet.
+        let c = choisir_centre(80, "opa@rey", "rey.dagobah.opainfo.fr", Some("192.168.2.15"), "/dev/pts/3");
+        assert_eq!(c, "opa@rey [rey.dagobah.opainfo.fr 192.168.2.15] (pts/3)");
+        // Zone étroite (terminal 80 col) : on sacrifie le bracket, pas le tty.
+        let c = choisir_centre(20, "opa@rey", "rey.dagobah.opainfo.fr", Some("192.168.2.15"), "/dev/pts/3");
+        assert!(c.starts_with("opa@rey"), "{c}");
+        assert!(c.contains("(pts/3)"), "le tty doit rester visible : {c}");
+        assert!(!c.contains("192.168.2.15"), "l'IP est sacrifiée avant le tty : {c}");
+        // Sans tty : rien à préserver, on retombe sur l'identité.
+        let c = choisir_centre(6, "opa@rey", "h.fr", None, "");
+        assert_eq!(c, "opa@rey");
       }
 
     #[test]
