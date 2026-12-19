@@ -199,6 +199,7 @@ impl Formulaire
           champ("NOTIFICATION_SEUIL", &config.seuil_notification.to_string()),
           champ("HORODATAGE", &bouton(config.horodatage)),
           champ("LIGNE_VIDE", &bouton(config.ligne_vide)),
+          champ("REFRESH_MS", &config.refresh_ms.to_string()),
         ];
         let couleurs = [
           ("STAT_FG", config.couleurs.stat_fg),
@@ -263,6 +264,14 @@ impl Formulaire
                 }
                 "HORODATAGE" => c.horodatage = est_active(&champ.valeur),
                 "LIGNE_VIDE" => c.ligne_vide = est_active(&champ.valeur),
+                "REFRESH_MS" => {
+                  c.refresh_ms = champ
+                    .valeur
+                    .trim()
+                    .parse::<u64>()
+                    .unwrap_or(config::REFRESH_MS_DEFAUT)
+                    .clamp(config::REFRESH_MS_MIN, config::REFRESH_MS_MAX);
+                }
                 "STAT_FG" => c.couleurs.stat_fg = config::parse_couleur(&champ.valeur),
                 "STAT_BG" => c.couleurs.stat_bg = config::parse_couleur(&champ.valeur),
                 "CONTEXT_FG" => c.couleurs.contexte_fg = config::parse_couleur(&champ.valeur),
@@ -718,6 +727,7 @@ pub fn resume(config: &Config) -> String
     lignes.push(format!("  NOTIFICATION_SEUIL : {}", config.seuil_notification));
     lignes.push(format!("  HORODATAGE         : {}", if config.horodatage { "on" } else { "off" }));
     lignes.push(format!("  LIGNE_VIDE         : {}", if config.ligne_vide { "on" } else { "off" }));
+    lignes.push(format!("  REFRESH_MS         : {} ms", config.refresh_ms));
     for (cle, couleur) in [
       ("STAT_FG", config.couleurs.stat_fg),
       ("STAT_BG", config.couleurs.stat_bg),
@@ -757,8 +767,8 @@ mod tests
           cles,
           [
             "THEME", "TRIGGERS", "SUFFIX_WIDTH", "CAPTURE", "NOTIFICATION", "NOTIFICATION_SEUIL",
-            "HORODATAGE", "LIGNE_VIDE", "STAT_FG", "STAT_BG", "CONTEXT_FG", "CONTEXT_BG",
-            "PROMPT_FG", "PROMPT_BG"
+            "HORODATAGE", "LIGNE_VIDE", "REFRESH_MS", "STAT_FG", "STAT_BG", "CONTEXT_FG",
+            "CONTEXT_BG", "PROMPT_FG", "PROMPT_BG"
           ]
         );
       }
@@ -767,7 +777,7 @@ mod tests
     fn une_couleur_ouvre_la_palette_et_la_selection_est_appliquee()
       {
         let mut f = Formulaire::nouvelle(Config::default());
-        for _ in 0..8
+        for _ in 0..9 // REFRESH_MS en 8, première couleur (STAT_FG) en 9
           {
             f.traiter(touche(KeyCode::Down));
           }
@@ -789,7 +799,7 @@ mod tests
     fn la_palette_se_navigue_aux_fleches_et_s_annule()
       {
         let mut f = Formulaire::nouvelle(Config::default());
-        for _ in 0..8
+        for _ in 0..9 // REFRESH_MS en 8, première couleur (STAT_FG) en 9
           {
             f.traiter(touche(KeyCode::Down));
           }
@@ -823,7 +833,7 @@ mod tests
           ..Config::default()
         };
         let mut f = Formulaire::nouvelle(config);
-        for _ in 0..8
+        for _ in 0..9 // REFRESH_MS en 8, première couleur (STAT_FG) en 9
           {
             f.traiter(touche(KeyCode::Down));
           }
@@ -842,7 +852,7 @@ mod tests
           ..Config::default()
         };
         let mut f = Formulaire::nouvelle(config);
-        for _ in 0..8
+        for _ in 0..9 // REFRESH_MS en 8, première couleur (STAT_FG) en 9
           {
             f.traiter(touche(KeyCode::Down));
           }
@@ -953,6 +963,25 @@ mod tests
       }
 
     #[test]
+    fn le_refresh_ms_est_edite_dans_le_formulaire_et_reconstruit()
+      {
+        let mut f = Formulaire::nouvelle(Config::default());
+        for _ in 0..8
+          {
+            f.traiter(touche(KeyCode::Down));
+          }
+        assert_eq!(f.champs[f.index].cle, "REFRESH_MS");
+        assert_eq!(f.champs[f.index].valeur, "500");
+        f.traiter(touche(KeyCode::Enter));
+        f.champs[f.index].valeur = "250".to_string();
+        assert_eq!(f.vers_config().refresh_ms, 250);
+        f.champs[f.index].valeur = "abc".to_string();
+        assert_eq!(f.vers_config().refresh_ms, config::REFRESH_MS_DEFAUT);
+        f.champs[f.index].valeur = "1".to_string();
+        assert_eq!(f.vers_config().refresh_ms, config::REFRESH_MS_MIN, "plancher appliqué");
+      }
+
+    #[test]
     fn le_resume_relie_les_cles_et_signale_les_inconnues()
       {
         let mut c = Config::default();
@@ -960,6 +989,7 @@ mod tests
         let texte = resume(&c);
         assert!(texte.contains("THEME"));
         assert!(texte.contains("CAPTURE"));
+        assert!(texte.contains("REFRESH_MS"));
         assert!(texte.contains("clé inconnue, conservée"));
       }
   }

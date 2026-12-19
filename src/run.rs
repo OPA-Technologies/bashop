@@ -346,7 +346,7 @@ impl App
         let mut sale = true;
         loop
           {
-            if self.derniere_maj.elapsed() >= Duration::from_millis(500)
+            if self.derniere_maj.elapsed() >= Duration::from_millis(self.config.refresh_ms.max(crate::config::REFRESH_MS_MIN))
               {
                 self.systeme.maj();
                 self.derniere_maj = Instant::now();

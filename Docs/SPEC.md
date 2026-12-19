@@ -156,7 +156,8 @@ Barre pleine largeur à trois zones :
    qu'une application occupe l'écran alterné, et `⇢ distant` lorsqu'une
    connexion distante (`ssh`/`telnet`) est en cours (voir §5).
 3. **Droite — compteurs système** compacts (réseau / io / mémoire / cpu),
-   rafraîchis toutes les **0,5 s**, en **colonnes de largeur fixe** alignées à
+   rafraîchis à chaque tick (`REFRESH_MS`, défaut **0,5 s** — voir §10), en
+   **colonnes de largeur fixe** alignées à
    droite (chaque débit sur 12 caractères, en **bits/s** — `bit/s`, `Kbit/s`,
    `Mbit/s`, `Gbit/s`, base 1000 — `MEM`/`CPU` sur 3 + `%`) : la zone
    garde toujours la même largeur, aucun yoyo quand les valeurs changent.
@@ -430,7 +431,8 @@ alerte et propose, l'utilisateur décide.
   taille sur le PTY.
 - **Fournisseurs en cache** : FQDN, IP locale, identité, flavor OS, pays et
   privilège sont résolus **une fois** (`OnceLock`) ; la charge système est lue
-  au tick de 0,5 s, jamais à chaque rendu.
+  au tick de rafraîchissement (`REFRESH_MS`, défaut 0,5 s — voir §10), jamais à
+  chaque rendu.
 
 ## 10. Configuration — `~/.opshellrc`
 
@@ -450,6 +452,7 @@ Clés reconnues (extrait) :
 | `NOTIFICATION_SEUIL` | Durée minimale en secondes (défaut `5`). |
 | `HORODATAGE` | Horodatage des commandes `on`/`off` (défaut `off`). |
 | `LIGNE_VIDE` | Ligne vide avant chaque nouvelle invite `on`/`off` (défaut `on`). |
+| `REFRESH_MS` | Intervalle de rafraîchissement du cadre en **ms** (défaut `500`, borné à `[50, 60000]` ; alias `REFRESH`). |
 | `STAT_FG` / `STAT_BG` | Texte/fond de `term_stat` en `#RRGGBB` (vide = thème). |
 | `CONTEXT_FG` / `CONTEXT_BG` | Texte/fond de `term_context` en `#RRGGBB` (vide = thème). |
 | `PROMPT_FG` / `PROMPT_BG` | Accent/fond du prompt en `#RRGGBB` (vide = thème). |

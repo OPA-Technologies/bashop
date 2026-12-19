@@ -23,6 +23,12 @@ pub const SEUIL_NOTIFICATION_DEFAUT: u64 = 5;
 pub const HORODATAGE_DEFAUT: bool = false;
 /// Ajout d'une ligne vide après chaque commande actif par défaut.
 pub const LIGNE_VIDE_DEFAUT: bool = true;
+/// Intervalle de rafraîchissement du cadre (ms) par défaut : 0,5 s.
+pub const REFRESH_MS_DEFAUT: u64 = 500;
+/// Borne inférieure de l'intervalle de rafraîchissement (ms) : évite une boucle folle.
+pub const REFRESH_MS_MIN: u64 = 50;
+/// Borne supérieure de l'intervalle de rafraîchissement (ms) : 1 min.
+pub const REFRESH_MS_MAX: u64 = 60_000;
 
 /// Configuration utilisateur.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +50,8 @@ pub struct Config
     pub horodatage: bool,
     /// Ajout d'une ligne vide après chaque commande (lisibilité).
     pub ligne_vide: bool,
+    /// Intervalle de rafraîchissement des compteurs du cadre, en ms.
+    pub refresh_ms: u64,
     /// Couleurs personnalisées des zones du cadre et du prompt.
     pub couleurs: Surcharge,
     /// Clés non reconnues, conservées telles quelles.
@@ -63,6 +71,7 @@ impl Default for Config
           seuil_notification: SEUIL_NOTIFICATION_DEFAUT,
           horodatage: HORODATAGE_DEFAUT,
           ligne_vide: LIGNE_VIDE_DEFAUT,
+          refresh_ms: REFRESH_MS_DEFAUT,
           couleurs: Surcharge::default(),
           inconnues: BTreeMap::new(),
         }
@@ -147,6 +156,7 @@ pub fn assembler(config: &Config) -> String
     lignes.push(format!("NOTIFICATION_SEUIL={}", config.seuil_notification.max(1)));
     lignes.push(format!("HORODATAGE={}", if config.horodatage { "on" } else { "off" }));
     lignes.push(format!("LIGNE_VIDE={}", if config.ligne_vide { "on" } else { "off" }));
+    lignes.push(format!("REFRESH_MS={}", config.refresh_ms.clamp(REFRESH_MS_MIN, REFRESH_MS_MAX)));
     if let Some(c) = config.couleurs.stat_fg
       {
         lignes.push(format!("STAT_FG={}", format_couleur(c)));
@@ -288,6 +298,10 @@ pub fn analyser(contenu: &str) -> Config
                   config.ligne_vide = actif;
                 }
             }
+            "REFRESH_MS" | "REFRESH" => {
+              let ms = valeur.parse::<u64>().unwrap_or(REFRESH_MS_DEFAUT);
+              config.refresh_ms = ms.clamp(REFRESH_MS_MIN, REFRESH_MS_MAX);
+            }
             "STAT_FG" => config.couleurs.stat_fg = parse_couleur(valeur),
             "STAT_BG" => config.couleurs.stat_bg = parse_couleur(valeur),
             "CONTEXT_FG" | "CONTEXTE_FG" => config.couleurs.contexte_fg = parse_couleur(valeur),
@@ -406,7 +420,8 @@ mod tests
         assert_eq!(lignes[5], "NOTIFICATION_SEUIL=9");
         assert_eq!(lignes[6], "HORODATAGE=on");
         assert_eq!(lignes[7], "LIGNE_VIDE=on");
-        assert_eq!(lignes.len(), 8, "aucune clé en double, pas de ligne vide");
+        assert_eq!(lignes[8], format!("REFRESH_MS={REFRESH_MS_DEFAUT}"));
+        assert_eq!(lignes.len(), 9, "aucune clé en double, pas de ligne vide");
       }
 
     #[test]
@@ -446,7 +461,8 @@ mod tests
         let contenu = assembler(&c);
         let lignes: Vec<&str> = contenu.lines().collect();
         assert_eq!(lignes[7], "LIGNE_VIDE=on");
-        assert_eq!(lignes[8], "STAT_FG=#AABBCC");
+        assert_eq!(lignes[8], format!("REFRESH_MS={REFRESH_MS_DEFAUT}"));
+        assert_eq!(lignes[9], "STAT_FG=#AABBCC");
         assert!(lignes.contains(&"PROMPT_BG=#102030"));
       }
 
@@ -462,6 +478,32 @@ mod tests
         assert_eq!(c, relu, "le cycle écriture → relecture est stable");
         let _ = std::fs::remove_file(&chemin);
         let _ = std::fs::remove_dir(dossier);
+      }
+
+    #[test]
+    fn le_refresh_est_lu_en_ms_avec_bornes()
+      {
+        let c = analyser("REFRESH_MS=250");
+        assert_eq!(c.refresh_ms, 250);
+        let c = analyser("REFRESH=1000");
+        assert_eq!(c.refresh_ms, 1000, "l'alias REFRESH est accepté");
+        let c = analyser("REFRESH_MS=abc");
+        assert_eq!(c.refresh_ms, REFRESH_MS_DEFAUT, "valeur invalide → défaut");
+        let c = analyser("REFRESH_MS=0");
+        assert_eq!(c.refresh_ms, REFRESH_MS_MIN, "plancher à 50 ms");
+        let c = analyser("REFRESH_MS=999999");
+        assert_eq!(c.refresh_ms, REFRESH_MS_MAX, "plafond à 60 s");
+        let c = analyser("");
+        assert_eq!(c.refresh_ms, REFRESH_MS_DEFAUT);
+      }
+
+    #[test]
+    fn le_refresh_survit_au_cycle_ecriture_lecture()
+      {
+        let mut c = Config::default();
+        c.refresh_ms = 200;
+        let relu = analyser(&assembler(&c));
+        assert_eq!(relu.refresh_ms, 200);
       }
 
     #[test]
