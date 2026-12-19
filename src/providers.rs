@@ -817,7 +817,12 @@ fn debit_bits_lisible(octets_par_seconde: f64) -> String
     // la colonne garde sa largeur fixe quoi qu'il arrive.
     if rang == unites.len() - 1
       {
-        valeur = valeur.min(999.9);
+        // Évite `f64::min` (`fminimum_num`), absent de la libm musl ARMv7
+        // soft-float — même piège que `f64::max` dans `maj()`.
+        if valeur > 999.9
+          {
+            valeur = 999.9;
+          }
       }
     if rang == 0
       {
