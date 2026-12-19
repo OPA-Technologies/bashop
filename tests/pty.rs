@@ -141,6 +141,10 @@ fn less_bascule_en_plein_ecran_et_quitte_proprement()
         };
     let mut commande = CommandBuilder::new("less");
     commande.arg(&chemin);
+    // Environnement hermétique : un LESS=-X hérité empêcherait l'écran
+    // alterné, et TERM=dumb n'a pas de smcup dans sa terminfo.
+    commande.env("TERM", "xterm");
+    commande.env("LESS", "");
     let mut enfant = match paire.slave.spawn_command(commande)
       {
         Ok(enfant) => enfant,
