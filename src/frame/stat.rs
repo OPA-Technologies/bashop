@@ -1,7 +1,7 @@
 //! `term_stat` — ligne d'état générale (ligne 1).
 //!
-//! Gauche : OS+flavor · centre : `user@host [IP]` · droite : pays, date/heure
-//! et UTC. Le contenu est réparti sur la largeur du terminal.
+//! Gauche : OS+flavor · centre : `user@host [IP] (tty)` · droite : pays,
+//! date/heure et UTC. Le contenu est réparti sur la largeur du terminal.
 
 use crate::providers;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -68,6 +68,26 @@ pub fn repartir(gauche: &str, centre: &str, droite: &str, largeur: usize) -> Str
     sortie
   }
 
+/// Champ central de `term_stat` : `identite [FQDN IP] (tty)`.
+///
+/// Le tty est en troisième position, entre parenthèses, sans le préfixe
+/// `/dev/` (`/dev/pts/3` → `(pts/3)`) pour rester compact. Sans tty, il est
+/// simplement omis.
+fn centre_stat(identite: &str, fqdn: &str, ip: Option<&str>, tty: &str) -> String
+  {
+    let mut centre = match ip
+      {
+        Some(ip) => format!("{identite} [{fqdn} {ip}]"),
+        None => format!("{identite} [{fqdn}]"),
+      };
+    let tty = tty.strip_prefix("/dev/").unwrap_or(tty);
+    if !tty.is_empty()
+      {
+        centre.push_str(&format!(" ({tty})"));
+      }
+    centre
+  }
+
 /// Compose la ligne d'état complète.
 ///
 /// `identite` est fournie par l'appelant (identité dynamique sous reprise root)
@@ -82,11 +102,12 @@ pub fn contenu(largeur: u16, identite: &str, capture: bool) -> String
   {
     let fqdn = providers::fqdn();
     let mut gauche = providers::os_flavor();
-    let mut centre = match providers::adresse_ip()
-      {
-        Some(ip) => format!("{} [{} {}]", identite, fqdn, ip),
-        None => format!("{} [{}]", identite, fqdn),
-      };
+    let mut centre = centre_stat(
+      identite,
+      &fqdn,
+      providers::adresse_ip().as_deref(),
+      &providers::tty(),
+    );
     let (local, utc) = providers::horloge();
     let pays = providers::code_pays();
     let drapeau = providers::drapeau(&pays);
@@ -151,15 +172,30 @@ mod tests
       }
 
     #[test]
+    fn le_centre_affiche_le_tty_entre_parentheses_en_troisieme_position()
+      {
+        let c = centre_stat("user@host", "host.example.fr", Some("10.0.0.1"), "/dev/pts/3");
+        assert_eq!(c, "user@host [host.example.fr 10.0.0.1] (pts/3)");
+        let c = centre_stat("user@host", "host.example.fr", None, "/dev/tty1");
+        assert_eq!(c, "user@host [host.example.fr] (tty1)");
+        let c = centre_stat("user@host", "host.example.fr", None, "/dev/console");
+        assert_eq!(c, "user@host [host.example.fr] (console)");
+        let c = centre_stat("user@host", "host.example.fr", None, "");
+        assert_eq!(c, "user@host [host.example.fr]");
+      }
+
+    #[test]
     fn la_ligne_est_masquee_sous_capture()
       {
-        let clair = contenu(80, "user@10.0.0.1", false);
+        // Largeur généreuse : le centre peut contenir le tty de la session
+        // quand les tests tournent depuis un vrai terminal.
+        let clair = contenu(200, "user@10.0.0.1", false);
         assert!(clair.contains("10.0.0.1"), "l'IP doit apparaître hors capture : {clair}");
-        assert_eq!(largeur_affichage(&clair), 80, "{clair}");
-        let masque = contenu(80, "user@10.0.0.1", true);
+        assert_eq!(largeur_affichage(&clair), 200, "{clair}");
+        let masque = contenu(200, "user@10.0.0.1", true);
         assert!(!masque.contains("10.0.0.1"), "l'IP doit être masquée sous capture : {masque}");
         assert!(masque.contains("x.x.x.x"), "masque IPv4 attendu : {masque}");
-        assert_eq!(largeur_affichage(&masque), 80, "la ligne doit rester pleine largeur : {masque}");
+        assert_eq!(largeur_affichage(&masque), 200, "la ligne doit rester pleine largeur : {masque}");
       }
 
     #[test]

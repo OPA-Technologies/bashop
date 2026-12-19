@@ -118,7 +118,9 @@ centrale démarre à la ligne 2. La zone centrale a donc `N-2` lignes visibles.
 ### 3.1 `term_stat` (ligne 1)
 
 - Gauche : `OS + flavor`.
-- Centre : `user@host` avec `[FQDN IP]` (FQDN et IP réelle entre crochets).
+- Centre : `user@host` avec `[FQDN IP]` (FQDN et IP réelle entre crochets), puis
+  le **tty entre parenthèses en troisième position** (`(pts/3)`), sans le préfixe
+  `/dev/` ; omis si la session n'a pas de tty.
 - Droite : drapeau pays + `[code pays]`, date et heure locales.
 - Extra compact : heure UTC au format **jour/mois heure:minute**.
 - Le FQDN privilégie `hostname -f`, puis `hostname -d`, `dnsdomainname` et

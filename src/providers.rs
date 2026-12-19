@@ -254,6 +254,44 @@ pub fn identite() -> String
     format!("{}@{}", utilisateur(), hote())
   }
 
+/// Nom du terminal de la session (ex. `/dev/pts/3`), résolu une seule fois.
+///
+/// Essaie les descripteurs 0, 1 puis 2 via `ttyname_r` ; si aucun n'est un
+/// tty, renvoie une chaîne vide.
+#[cfg(unix)]
+pub fn tty() -> String
+  {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE
+      .get_or_init(|| {
+        for fd in [0, 1, 2]
+          {
+            let mut tampon = [0u8; 256];
+            let r = unsafe {
+              libc::ttyname_r(fd, tampon.as_mut_ptr().cast::<libc::c_char>(), tampon.len())
+            };
+            if r == 0
+              {
+                let nom = unsafe { CStr::from_ptr(tampon.as_ptr().cast::<libc::c_char>()) };
+                let nom = nom.to_string_lossy().into_owned();
+                if !nom.is_empty()
+                  {
+                    return nom;
+                  }
+              }
+          }
+        String::new()
+      })
+      .clone()
+  }
+
+/// Nom du terminal de la session — hors Unix, toujours vide.
+#[cfg(not(unix))]
+pub fn tty() -> String
+  {
+    String::new()
+  }
+
 /// Nom d'OS et flavor lisibles, résolu une fois (lecture d'`/etc/os-release`).
 pub fn os_flavor() -> String
   {
