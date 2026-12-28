@@ -577,6 +577,13 @@ fn sysctl_entier(nom: &str) -> Option<u64>
       }
   }
 
+/// Version publique de [`sysctl_entier`] (pour le module `top`).
+#[cfg(target_os = "freebsd")]
+pub fn sysctl_entier_pub(nom: &str) -> Option<u64>
+  {
+    sysctl_entier(nom)
+  }
+
 fn lire_memoire() -> u64
   {
     #[cfg(target_os = "linux")]

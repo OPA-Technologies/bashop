@@ -1088,6 +1088,14 @@ impl App
               }
             return Ok(());
           }
+        // Clic sur term_stat (première ligne) : pop-up détail OS / matériel / FS
+        // ancrée sur la colonne cliquée.
+        if ev.row == 0
+          && matches!(ev.kind, MouseEventKind::Down(MouseButton::Left))
+          {
+            self.ouvrir_detail_systeme(Some((ev.column, 0)));
+            return Ok(());
+          }
         // Clic sur term_context (dernière ligne) : pop-up ancrée sur le champ
         // cliqué — Net → top réseau in/out, IO → top IO par processus,
         // MEM/CPU → top CPU ; ailleurs sur la ligne → historique des erreurs.
@@ -1620,7 +1628,8 @@ impl App
         // " ↑"=2, io_out=12, "  MEM "=6, mem=4, "  CPU "=6, cpu=4.
         const NET: (usize, usize) = (5, 31);
         const IO: (usize, usize) = (37, 63);
-        const MEMCPU: (usize, usize) = (63, 83);
+        const MEM: (usize, usize) = (63, 73);
+        const CPU: (usize, usize) = (73, 83);
         let ctx = self.contexte_actuel();
         let droite_len = context::droite(&ctx).chars().count().min(self.largeur as usize);
         let depart_droite = self.largeur as usize - droite_len;
@@ -1637,15 +1646,27 @@ impl App
             let x = (depart_droite + IO.0) as u16;
             self.ouvrir_top_io(Some((x, ancre_y)));
           }
-        else if (MEMCPU.0..MEMCPU.1).contains(&relatif)
+        else if (MEM.0..MEM.1).contains(&relatif)
           {
-            let x = (depart_droite + MEMCPU.0) as u16;
+            let x = (depart_droite + MEM.0) as u16;
+            self.ouvrir_top_mem(Some((x, ancre_y)));
+          }
+        else if (CPU.0..CPU.1).contains(&relatif)
+          {
+            let x = (depart_droite + CPU.0) as u16;
             self.ouvrir_top_cpu(Some((x, ancre_y)));
           }
         else
           {
             self.ouvrir_historique_erreurs();
           }
+      }
+
+    /// Pop-up ancrée : détail mémoire (RAM/swap).
+    fn ouvrir_top_mem(&mut self, ancre: Option<(u16, u16)>)
+      {
+        let lignes = crate::top::top_mem();
+        self.overlay = Some(Overlay::information_ancree("Mémoire", lignes, ancre));
       }
 
     /// Pop-up ancrée : top 4 processus par %CPU (instantané 300 ms).
@@ -1684,30 +1705,39 @@ impl App
         self.overlay = Some(Overlay::information_ancree("Top IO disque (4)", lignes, ancre));
       }
 
-    /// Pop-up ancrée : top 4 interfaces en débit entrant (↓) et sortant (↑).
+    /// Pop-up ancrée : top 4 **processus** en débit réseau entrant (↓) et
+    /// sortant (↑) — Linux via `ss`, repli par interface ailleurs.
     fn ouvrir_top_net(&mut self, ancre: Option<(u16, u16)>)
       {
-        let (ins, outs) = crate::top::top_net(4);
-        let mut lignes: Vec<String> = vec!["↓ entrant :".to_string()];
+        let (ins, outs) = crate::top::top_net_proc(4);
+        let mut lignes: Vec<String> = vec!["↓ entrant (processus) :".to_string()];
         if ins.is_empty()
           {
             lignes.push("  (rien)".to_string());
           }
-        for (nom, v) in &ins
+        for l in &ins
           {
-            lignes.push(format!("  {:<10} {}", nom, v));
+            lignes.push(format!("  {:>6}  {:<24} {}", l.pid, l.nom, l.valeur));
           }
         lignes.push(String::new());
-        lignes.push("↑ sortant :".to_string());
+        lignes.push("↑ sortant (processus) :".to_string());
         if outs.is_empty()
           {
             lignes.push("  (rien)".to_string());
           }
-        for (nom, v) in &outs
+        for l in &outs
           {
-            lignes.push(format!("  {:<10} {}", nom, v));
+            lignes.push(format!("  {:>6}  {:<24} {}", l.pid, l.nom, l.valeur));
           }
-        self.overlay = Some(Overlay::information_ancree("Top réseau (4 in / 4 out)", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Top réseau processus (4 in / 4 out)", lignes, ancre));
+      }
+
+    /// Pop-up ancrée sur term_stat (ligne 0) : détail OS, matériel, systèmes
+    /// de fichiers.
+    fn ouvrir_detail_systeme(&mut self, ancre: Option<(u16, u16)>)
+      {
+        let lignes = crate::infos::lignes_detail_systeme();
+        self.overlay = Some(Overlay::information_ancree("Système", lignes, ancre));
       }
 
     fn aide_bashop(&mut self)
@@ -2111,12 +2141,21 @@ fn dessiner_overlay(cadre: &mut ratatui::Frame, overlay: &Overlay, zone: Rect, d
     let rect = match overlay.ancre
       {
         // Ancrée sur un champ du cadre : coin inférieur gauche juste au-dessus
-        // du champ (colonne ancre, ligne ancre - 1).
+        // du champ (colonne ancre, ligne ancre - 1). Si l'ancre est sur la
+        // première ligne (term_stat), la pop-up est placée en dessous (y + 1).
         Some((ax, ay)) =>
           {
             let x = ax.min(zone.x + zone.width.saturating_sub(largeur));
-            let y = ay.saturating_sub(hauteur).max(zone.y);
-            ratatui::layout::Rect { x, y, width: largeur.min(zone.width), height: hauteur.min(zone.height.saturating_sub(y)) }
+            if ay == zone.y
+              {
+                let y = ay + 1;
+                ratatui::layout::Rect { x, y, width: largeur.min(zone.width), height: hauteur.min(zone.height.saturating_sub(y)) }
+              }
+            else
+              {
+                let y = ay.saturating_sub(hauteur).max(zone.y);
+                ratatui::layout::Rect { x, y, width: largeur.min(zone.width), height: hauteur.min(zone.height.saturating_sub(y)) }
+              }
           }
         None =>
           {

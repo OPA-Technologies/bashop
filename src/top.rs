@@ -15,6 +15,14 @@ pub struct LigneTop
     pub valeur: String,
   }
 
+/// Durée écoulée en secondes, bornée à 1 ms minimum. N'utilise pas `f64::max` :
+/// `fmaximum_num` est absent de la libm musl ARMv7 soft-float (échec de link).
+fn secs_ecoules(ecoule: Duration) -> f64
+  {
+    let s = ecoule.as_secs_f64();
+    if s < 0.001 { 0.001 } else { s }
+  }
+
 /// Top `limite` processus par %CPU (moyenne sur 300 ms).
 pub fn top_cpu(limite: usize) -> Vec<LigneTop>
   {
@@ -25,7 +33,7 @@ pub fn top_cpu(limite: usize) -> Vec<LigneTop>
         if let Some(t0) = b.iter().find(|(p, _, _)| *p == pid).map(|(_, _, t)| *t)
           {
             let delta = t1.saturating_sub(t0);
-            let pct = delta as f64 * 100.0 / (ecoule.as_secs_f64().max(0.001) * CLK_TCK);
+            let pct = delta as f64 * 100.0 / (secs_ecoules(ecoule) * CLK_TCK);
             if pct > 0.05
               {
                 lignes.push(LigneTop { pid, nom, valeur: format!("{pct:.1}%") });
@@ -51,7 +59,7 @@ pub fn top_io(limite: usize) -> Vec<LigneTop>
         if let Some(w0) = b.iter().find(|(p, _, _)| *p == pid).map(|(_, _, w)| *w)
           {
             let delta = w1.saturating_sub(w0);
-            let o_s = delta as f64 / ecoule.as_secs_f64().max(0.001);
+            let o_s = delta as f64 / secs_ecoules(ecoule);
             if o_s > 0.0
               {
                 lignes.push(LigneTop { pid, nom, valeur: format!("{:.1} Ko/s", o_s / 1024.0) });
@@ -72,7 +80,7 @@ pub fn top_io(limite: usize) -> Vec<LigneTop>
 pub fn top_net(limite: usize) -> (Vec<(String, String)>, Vec<(String, String)>)
   {
     let (a, b, ecoule) = deux_echantillons(lire_net_ifaces);
-    let secs = ecoule.as_secs_f64().max(0.001);
+    let secs = secs_ecoules(ecoule);
     let mut ins: Vec<(String, f64)> = Vec::new();
     let mut outs: Vec<(String, f64)> = Vec::new();
     for (nom, i1, o1) in a
@@ -92,6 +100,112 @@ pub fn top_net(limite: usize) -> (Vec<(String, String)>, Vec<(String, String)>)
       ins.into_iter().take(limite).map(|(n, v)| (n, fmt(v))).collect(),
       outs.into_iter().take(limite).map(|(n, v)| (n, fmt(v))).collect(),
     )
+  }
+
+/// Détail mémoire (pop-up MEM) : lignes lisibles total/utilisé/libre/cache/swap.
+pub fn top_mem() -> Vec<String>
+  {
+    let mut lignes = Vec::new();
+    #[cfg(target_os = "linux")]
+      {
+        if let Ok(contenu) = std::fs::read_to_string("/proc/meminfo")
+          {
+            let get = |cle: &str| -> u64 {
+              contenu
+                .lines()
+                .find_map(|l| l.strip_prefix(cle).and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok()))
+                .unwrap_or(0)
+            };
+            let total = get("MemTotal:");
+            let dispo = get("MemAvailable:");
+            let libre = get("MemFree:");
+            let cache = get("Cached:") + get("SReclaimable:");
+            let swap_total = get("SwapTotal:");
+            let swap_free = get("SwapFree:");
+            let ko = |k: u64| if k >= 1_048_576 { format!("{:.1} Go", k as f64 / 1_048_576.0) } else { format!("{:.0} Mo", k as f64 / 1024.0) };
+            lignes.push(format!("RAM totale   : {}", ko(total)));
+            lignes.push(format!("RAM utilisée : {} ({}%)", ko(total - dispo), (total - dispo) * 100 / total.max(1)));
+            lignes.push(format!("RAM libre    : {}", ko(dispo)));
+            lignes.push(format!("  dont cache : {}", ko(cache)));
+            lignes.push(format!("  dont libre brute : {}", ko(libre)));
+            lignes.push(format!("Swap         : {} / {}", ko(swap_total - swap_free), ko(swap_total)));
+          }
+      }
+    #[cfg(target_os = "freebsd")]
+      {
+        let entier = |nom: &str| crate::providers::sysctl_entier_pub(nom).unwrap_or(0);
+        let phys = entier("hw.physmem");
+        let page = entier("vm.stats.vm.v_page_size").max(1);
+        let free = entier("vm.stats.vm.v_free_count") + entier("vm.stats.vm.v_inactive_count") + entier("vm.stats.vm.v_cache_count");
+        let ko = |o: u64| if o >= 1 << 30 { format!("{:.1} Go", o as f64 / (1u64 << 30) as f64) } else { format!("{:.0} Mo", o as f64 / (1u64 << 20) as f64) };
+        lignes.push(format!("RAM totale   : {}", ko(phys)));
+        lignes.push(format!("RAM utilisée : {} ({}%)", ko(phys - free * page), (phys - free * page) * 100 / phys.max(1)));
+        lignes.push(format!("RAM libre    : {}", ko(free * page)));
+      }
+    if lignes.is_empty()
+      {
+        lignes.push("Informations mémoire indisponibles sur cet OS.".to_string());
+      }
+    lignes
+  }
+
+/// Top `limite` **processus** par débit réseau entrant et sortant.
+/// Linux : `ss -H -tinp` (bytes_received/bytes_sent par socket, sommés par pid).
+/// FreeBSD : repli sur le top par interface.
+pub fn top_net_proc(limite: usize) -> (Vec<LigneTop>, Vec<LigneTop>)
+  {
+    #[cfg(target_os = "linux")]
+      {
+        let Ok(sortie) = std::process::Command::new("ss").args(["-H", "-tunp"]).output() else
+          {
+            return (Vec::new(), Vec::new());
+          };
+        let mut entree: std::collections::HashMap<u32, (String, u64)> = std::collections::HashMap::new();
+        let mut sortie_map: std::collections::HashMap<u32, (String, u64)> = std::collections::HashMap::new();
+        for ligne in String::from_utf8_lossy(&sortie.stdout).lines()
+          {
+            let pid = ligne.split("pid=").nth(1).and_then(|s| s.split(',').next()).and_then(|s| s.parse::<u32>().ok());
+            let recu = ligne.split("bytes_received=").nth(1).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            let emis = ligne.split("bytes_sent=").nth(1).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            if let Some(pid) = pid
+              {
+                let nom = ligne.split("\"").nth(1).unwrap_or("?").to_string();
+                let e = entree.entry(pid).or_insert((nom, 0));
+                e.1 += recu;
+                let s = sortie_map.entry(pid).or_insert((e.0.clone(), 0));
+                s.1 += emis;
+              }
+          }
+        let mut ins: Vec<LigneTop> = entree.into_iter().map(|(pid, (nom, v))| LigneTop {
+          pid,
+          nom,
+          valeur: crate::providers::debit_bits_lisible_pub(v as f64), // cumulé ; affiché tel quel
+        }).collect();
+        let mut outs: Vec<LigneTop> = sortie_map.into_iter().map(|(pid, (nom, v))| LigneTop {
+          pid,
+          nom,
+          valeur: crate::providers::debit_bits_lisible_pub(v as f64),
+        }).collect();
+        let cmp = |a: &LigneTop, b: &LigneTop| {
+          let pa = a.valeur.split(' ').next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+          let pb = b.valeur.split(' ').next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+          pb.partial_cmp(&pa).unwrap_or(std::cmp::Ordering::Equal)
+        };
+        ins.sort_by(cmp);
+        outs.sort_by(cmp);
+        ins.truncate(limite);
+        outs.truncate(limite);
+        return (ins, outs);
+      }
+    #[cfg(not(target_os = "linux"))]
+      {
+        // Repli : top par interface (pas par processus).
+        let (ins, outs) = top_net(limite);
+        (
+          ins.into_iter().map(|(n, v)| LigneTop { pid: 0, nom: n, valeur: v }).collect(),
+          outs.into_iter().map(|(n, v)| LigneTop { pid: 0, nom: n, valeur: v }).collect(),
+        )
+      }
   }
 
 /// Double échantillon d'une fonction de lecture, espacé de 300 ms.
