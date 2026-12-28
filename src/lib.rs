@@ -25,6 +25,7 @@ pub mod detect;
 pub mod entree;
 pub mod frame;
 pub mod host;
+pub mod infos;
 pub mod install;
 pub mod keymap;
 pub mod lexer;
