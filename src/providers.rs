@@ -799,13 +799,14 @@ fn parse_reseau(contenu: &str) -> (u64, u64)
     (recus, emis)
   }
 
-/// Formate un débit en **bits/s** (convention SI des débits réseau :
-/// 1 Kbit/s = 1000 bit/s) : unités `bit/s`, `Kbit/s`, `Mbit/s`, `Gbit/s`.
-/// Affiché pour Net ↓/↑ et IO dans `term_context` (les compteurs /proc sont en
-/// octets, d'où le × 8).
+/// Formate un débit en **bits/s** (convention SI : 1 Kbit/s = 1000 bit/s) :
+/// valeur toujours au format `xyz.0` sur 5 caractères (`{:>5.1}`) + unité
+/// sur 6 caractères fixes (`bit/s `, `Kbit/s`, `Mbit/s`, `Gbit/s`) → **12
+/// caractères quoi qu'il arrive**, aucun yoyo quand l'unité change.
+/// Affiché pour Net ↓/↑ et IO dans `term_context` (compteurs en octets, × 8).
 fn debit_bits_lisible(octets_par_seconde: f64) -> String
   {
-    let unites = ["bit/s", "Kbit/s", "Mbit/s", "Gbit/s"];
+    let unites = ["bit/s ", "Kbit/s", "Mbit/s", "Gbit/s"];
     let mut valeur = octets_par_seconde * 8.0;
     let mut rang = 0;
     while valeur >= 1000.0 && rang < unites.len() - 1
@@ -813,31 +814,20 @@ fn debit_bits_lisible(octets_par_seconde: f64) -> String
         valeur /= 1000.0;
         rang += 1;
       }
-    // Plafond d'affichage : jamais plus de 12 caractères (« 999.9 Gbit/s »),
-    // la colonne garde sa largeur fixe quoi qu'il arrive.
-    if rang == unites.len() - 1
+    // Plafond 999.9 au rang max : la valeur tient toujours dans 5 caractères.
+    if rang == unites.len() - 1 && valeur > 999.9
       {
         // Évite `f64::min` (`fminimum_num`), absent de la libm musl ARMv7
         // soft-float — même piège que `f64::max` dans `maj()`.
-        if valeur > 999.9
-          {
-            valeur = 999.9;
-          }
+        valeur = 999.9;
       }
-    if rang == 0
-      {
-        format!("{valeur:.0} {}", unites[rang])
-      }
-    else
-      {
-        format!("{valeur:.1} {}", unites[rang])
-      }
+    format!("{:>5.1} {}", valeur, unites[rang])
   }
 
 /// Formate les compteurs système en **colonnes de largeur fixe** (alignées à
 /// droite) : la zone droite de `term_context` garde toujours la même largeur,
-/// aucun yoyo quand les valeurs changent. Un débit lisible fait au plus 12
-/// caractères (« 999.9 Gbit/s »).
+/// aucun yoyo quand les valeurs changent. Chaque débit fait exactement 12
+/// caractères (valeur `xyz.0` sur 5 + unité sur 6).
 fn formater_mesure(io: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
   {
     format!(
@@ -1107,13 +1097,20 @@ mod tests
       }
 
     #[test]
-    fn les_debits_sont_lisibles_en_bits()
+    fn les_debits_sont_lisibles_en_bits_sur_12_caracteres_fixes()
       {
-        assert_eq!(debit_bits_lisible(0.0), "0 bit/s");
-        assert_eq!(debit_bits_lisible(512.0), "4.1 Kbit/s"); // 512 o/s * 8 = 4096 bit/s
-        assert_eq!(debit_bits_lisible(1536.0), "12.3 Kbit/s"); // 12288 bit/s
-        assert_eq!(debit_bits_lisible(125_000.0), "1.0 Mbit/s"); // 1 000 000 bit/s
+        // Format xyz.0 sur 5 caractères + unité sur 6 = 12 caractères fixes,
+        // quelle que soit l'unité (bit/s, Kbit/s, Mbit/s, Gbit/s).
+        assert_eq!(debit_bits_lisible(0.0), "  0.0 bit/s ");
+        assert_eq!(debit_bits_lisible(512.0), "  4.1 Kbit/s"); // 512 o/s * 8 = 4096 bit/s
+        assert_eq!(debit_bits_lisible(1536.0), " 12.3 Kbit/s"); // 12288 bit/s
+        assert_eq!(debit_bits_lisible(125_000.0), "  1.0 Mbit/s"); // 1 000 000 bit/s
         assert_eq!(debit_bits_lisible(1024.0_f64.powi(3) * 1023.9), "999.9 Gbit/s");
+        for v in [0.0, 1.0, 512.0, 1536.0, 125_000.0, 1024.0_f64.powi(3) * 1023.9]
+          {
+            let s = debit_bits_lisible(v);
+            assert_eq!(s.chars().count(), 12, "débit {v} -> {s:?} doit faire 12 caractères");
+          }
       }
 
     #[test]

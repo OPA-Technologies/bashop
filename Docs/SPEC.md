@@ -158,9 +158,11 @@ Barre pleine largeur à trois zones :
 3. **Droite — compteurs système** compacts (réseau / io / mémoire / cpu),
    rafraîchis à chaque tick (`REFRESH_MS`, défaut **0,5 s** — voir §10), en
    **colonnes de largeur fixe** alignées à
-   droite (chaque débit sur 12 caractères, en **bits/s** — `bit/s`, `Kbit/s`,
-   `Mbit/s`, `Gbit/s`, base 1000 — `MEM`/`CPU` sur 3 + `%`) : la zone
-   garde toujours la même largeur, aucun yoyo quand les valeurs changent.
+   droite (chaque débit sur **12 caractères fixes**, en **bits/s** — base 1000 :
+   valeur au format `xyz.0` sur 5 caractères + unité sur 6 caractères fixes
+   `bit/s `/`Kbit/s`/`Mbit/s`/`Gbit/s` ; `MEM`/`CPU` sur 3 + `%`) : la zone
+   garde toujours la même largeur, aucun yoyo quand les valeurs ou l'unité
+   changent.
    Ordre des compteurs : **Net ↓/↑, IO, MEM, CPU**.
    Sources par OS : **Linux** = `/proc/stat`, `/proc/meminfo`,
    `/proc/diskstats`, `/proc/net/dev` ; **FreeBSD** = `sysctl`
