@@ -424,7 +424,8 @@ struct Echantillon
   {
     cpu_total: u64,
     cpu_inactif: u64,
-    io_octets: u64,
+    io_lus: u64,
+    io_ecrits: u64,
     net_entree: u64,
     net_sortie: u64,
     instant: Instant,
@@ -445,13 +446,14 @@ impl MesureSysteme
       {
         let maintenant = Instant::now();
         let (cpu_total, cpu_inactif) = lire_cpu();
-        let io_octets = lire_io();
+        let (io_lus, io_ecrits) = lire_io();
         let (net_entree, net_sortie) = lire_net();
         if let Some(precedent) = &self.precedent
           {
             let delta_total = cpu_total.saturating_sub(precedent.cpu_total);
             let delta_inactif = cpu_inactif.saturating_sub(precedent.cpu_inactif);
-            let delta_io = io_octets.saturating_sub(precedent.io_octets);
+            let delta_io_lus = io_lus.saturating_sub(precedent.io_lus);
+            let delta_io_ecrits = io_ecrits.saturating_sub(precedent.io_ecrits);
             let delta_net_entree = net_entree.saturating_sub(precedent.net_entree);
             let delta_net_sortie = net_sortie.saturating_sub(precedent.net_sortie);
             let ecoule = maintenant.duration_since(precedent.instant).as_secs_f64();
@@ -473,16 +475,18 @@ impl MesureSysteme
               {
                 0.0
               };
-            let debit_io = delta_io as f64 / secondes;
+            let debit_io_lus = delta_io_lus as f64 / secondes;
+            let debit_io_ecrits = delta_io_ecrits as f64 / secondes;
             let debit_entree = delta_net_entree as f64 / secondes;
             let debit_sortie = delta_net_sortie as f64 / secondes;
             let memoire = lire_memoire();
-            self.texte = formater_mesure(debit_io, debit_entree, debit_sortie, memoire, cpu);
+            self.texte = formater_mesure(debit_io_lus, debit_io_ecrits, debit_entree, debit_sortie, memoire, cpu);
           }
         self.precedent = Some(Echantillon {
           cpu_total,
           cpu_inactif,
-          io_octets,
+          io_lus,
+          io_ecrits,
           net_entree,
           net_sortie,
           instant: maintenant,
@@ -632,15 +636,16 @@ fn pourcentage_memoire(physmem: u64, page_size: u64, free: u64, inactive: u64, c
     utilise.saturating_mul(100).checked_div(physmem).map_or(0, |p| p.min(100))
   }
 
-fn lire_io() -> u64
+fn lire_io() -> (u64, u64)
   {
     #[cfg(target_os = "linux")]
       {
         let Ok(contenu) = std::fs::read_to_string("/proc/diskstats") else
           {
-            return 0;
+            return (0, 0);
           };
-        let mut octets = 0u64;
+        let mut lus = 0u64;
+        let mut ecrits = 0u64;
         for ligne in contenu.lines()
           {
             let champs: Vec<&str> = ligne.split_whitespace().collect();
@@ -648,11 +653,10 @@ fn lire_io() -> u64
               {
                 continue;
               }
-            let lus = champs[5].parse::<u64>().unwrap_or(0);
-            let ecrits = champs[9].parse::<u64>().unwrap_or(0);
-            octets = octets.saturating_add((lus.saturating_add(ecrits)).saturating_mul(512));
+            lus = lus.saturating_add(champs[5].parse::<u64>().unwrap_or(0).saturating_mul(512));
+            ecrits = ecrits.saturating_add(champs[9].parse::<u64>().unwrap_or(0).saturating_mul(512));
           }
-        octets
+        (lus, ecrits)
       }
     #[cfg(target_os = "freebsd")]
       {
@@ -660,37 +664,37 @@ fn lire_io() -> u64
         // bytes[] = 72 (aligné 8), DEVSTAT_READ=1, DEVSTAT_WRITE=2.
         let Some(buf) = sysctl_lecture("kern.devstat.all") else
           {
-            return 0;
+            return (0, 0);
           };
         let Some(n) = sysctl_entier("kern.devstat.numdevs") else
           {
-            return 0;
+            return (0, 0);
           };
         let n = n as usize;
         if n == 0 || buf.is_empty() || buf.len() < n * 8
           {
-            return 0;
+            return (0, 0);
           }
         // sizeof(struct devstat) = 288 sur FreeBSD 13/14/15 ; on le retrouve
         // robusttement en alignant le quotient len/numdevs vers le bas sur 8.
         let stride = (buf.len() / n / 8) * 8;
         if stride < 72 + 24
           {
-            return 0;
+            return (0, 0);
           }
-        let mut total = 0u64;
+        let mut lus = 0u64;
+        let mut ecrits = 0u64;
         for i in 0..n
           {
             let base = i * stride + 72;
-            let lus = u64::from_le_bytes(buf[base + 8..base + 16].try_into().unwrap_or([0; 8]));
-            let ecrits = u64::from_le_bytes(buf[base + 16..base + 24].try_into().unwrap_or([0; 8]));
-            total = total.saturating_add(lus).saturating_add(ecrits);
+            lus = lus.saturating_add(u64::from_le_bytes(buf[base + 8..base + 16].try_into().unwrap_or([0; 8])));
+            ecrits = ecrits.saturating_add(u64::from_le_bytes(buf[base + 16..base + 24].try_into().unwrap_or([0; 8])));
           }
-        total
+        (lus, ecrits)
       }
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
       {
-        0
+        (0, 0)
       }
   }
 
@@ -828,13 +832,14 @@ fn debit_bits_lisible(octets_par_seconde: f64) -> String
 /// droite) : la zone droite de `term_context` garde toujours la même largeur,
 /// aucun yoyo quand les valeurs changent. Chaque débit fait exactement 12
 /// caractères (valeur `xyz.0` sur 5 + unité sur 6).
-fn formater_mesure(io: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
+fn formater_mesure(io_lus: f64, io_ecrits: f64, net_entree: f64, net_sortie: f64, memoire: u64, cpu: f64) -> String
   {
     format!(
-      "Net ↓{:>12} ↑{:>12}  IO {:>12}  MEM {:>3}%  CPU {:>3.0}%",
+      "Net ↓{:>12} ↑{:>12}  IO ↓{:>12} ↑{:>12}  MEM {:>3}%  CPU {:>3.0}%",
       debit_bits_lisible(net_entree),
       debit_bits_lisible(net_sortie),
-      debit_bits_lisible(io),
+      debit_bits_lisible(io_lus),
+      debit_bits_lisible(io_ecrits),
       memoire,
       cpu
     )
@@ -1118,9 +1123,9 @@ mod tests
       {
         // Quelles que soient les valeurs (extrêmes compris), la chaîne
         // affichée doit toujours faire la même largeur : aucun yoyo.
-        let min = formater_mesure(0.0, 0.0, 0.0, 0, 0.0);
-        let max = formater_mesure(1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 100, 100.0);
-        let milieu = formater_mesure(1536.0, 512.0, 2048.0, 42, 7.3);
+        let min = formater_mesure(0.0, 0.0, 0.0, 0.0, 0, 0.0);
+        let max = formater_mesure(1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 1024.0_f64.powi(3) * 1023.9, 100, 100.0);
+        let milieu = formater_mesure(1536.0, 2048.0, 512.0, 1024.0, 42, 7.3);
         assert_eq!(min.chars().count(), max.chars().count(), "{min:?} vs {max:?}");
         assert_eq!(min.chars().count(), milieu.chars().count(), "{min:?} vs {milieu:?}");
       }

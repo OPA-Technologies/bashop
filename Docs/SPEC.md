@@ -163,7 +163,7 @@ Barre pleine largeur à trois zones :
    `bit/s `/`Kbit/s`/`Mbit/s`/`Gbit/s` ; `MEM`/`CPU` sur 3 + `%`) : la zone
    garde toujours la même largeur, aucun yoyo quand les valeurs ou l'unité
    changent.
-   Ordre des compteurs : **Net ↓/↑, IO, MEM, CPU**.
+   Ordre des compteurs : **Net ↓/↑, IO ↓/↑ (lecture/écriture), MEM, CPU**.
    Sources par OS : **Linux** = `/proc/stat`, `/proc/meminfo`,
    `/proc/diskstats`, `/proc/net/dev` ; **FreeBSD** = `sysctl`
    (`kern.cp_time`, `hw.physmem` + `vm.stats.vm.v_*`, `kern.devstat.all`

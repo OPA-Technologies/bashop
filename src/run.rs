@@ -2627,7 +2627,7 @@ mod tests
           decalage: 0,
           overlay_decalage: 0,
           selection: None,
-          systeme: "Net ↓  0.0 bit/s  ↑  0.0 bit/s  IO   0.0 bit/s  MEM  20%  CPU   5%".to_string(),
+          systeme: "Net ↓  0.0 bit/s  ↑  0.0 bit/s  IO ↓  0.0 bit/s  ↑  0.0 bit/s  MEM  20%  CPU   5%".to_string(),
           overlay: None,
           notification: None,
           horodatage: None,
@@ -2636,7 +2636,7 @@ mod tests
           plein_ecran: false,
           distant: None,
         };
-        let mut terminal = RatTerminal::new(TestBackend::new(100, 8)).unwrap();
+        let mut terminal = RatTerminal::new(TestBackend::new(140, 8)).unwrap();
         terminal.draw(|cadre| vue.dessiner(cadre)).unwrap();
         let texte = texte_buffer(terminal.backend().buffer());
         assert!(texte.contains("bonjour"), "sortie absente : {texte}");
