@@ -1666,7 +1666,7 @@ impl App
     fn ouvrir_top_mem(&mut self, ancre: Option<(u16, u16)>)
       {
         let lignes = crate::top::top_mem();
-        self.overlay = Some(Overlay::information_ancree("Mémoire", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Mémoire (RAM/swap)", lignes, ancre));
       }
 
     /// Pop-up ancrée : top 4 processus par %CPU (instantané 300 ms).
@@ -1684,7 +1684,7 @@ impl App
           {
             lignes
           };
-        self.overlay = Some(Overlay::information_ancree("Top CPU (4)", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Top CPU (4) — 300 ms, cumulé si idle", lignes, ancre));
       }
 
     /// Pop-up ancrée : top 4 processus par débit IO disque (Ko/s, instantané).
@@ -1702,7 +1702,7 @@ impl App
           {
             lignes
           };
-        self.overlay = Some(Overlay::information_ancree("Top IO disque (4)", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Top IO disque (4) — 300 ms, cumulé si calme", lignes, ancre));
       }
 
     /// Pop-up ancrée : top 4 **processus** en débit réseau entrant (↓) et
@@ -1729,7 +1729,7 @@ impl App
           {
             lignes.push(format!("  {:>6}  {:<24} {}", l.pid, l.nom, l.valeur));
           }
-        self.overlay = Some(Overlay::information_ancree("Top réseau processus (4 in / 4 out)", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Top réseau processus (4 in / 4 out) — 300 ms", lignes, ancre));
       }
 
     /// Pop-up ancrée sur term_stat (ligne 0) : détail OS, matériel, systèmes
@@ -1737,7 +1737,7 @@ impl App
     fn ouvrir_detail_systeme(&mut self, ancre: Option<(u16, u16)>)
       {
         let lignes = crate::infos::lignes_detail_systeme();
-        self.overlay = Some(Overlay::information_ancree("Système", lignes, ancre));
+        self.overlay = Some(Overlay::information_ancree("Système — OS / matériel / disques / FS", lignes, ancre));
       }
 
     fn aide_bashop(&mut self)
