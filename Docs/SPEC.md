@@ -231,7 +231,7 @@ sauf **PagePréc/PageSuiv** qui pilotent le défilement de la zone centrale.
 | `PagePréc` / `PageSuiv` | Défilement de l'historique (respectivement vers les entrées plus anciennes / le bas). |
 | `F10`      | Aide de Bashop (touches, thèmes, options). Sert aussi de **menu** : `F2` y bascule le mode secret, `F10` rafraîchit. |
 | `F2`       | Bascule le **mode secret / capture** on/off (session courante, persistable via `bashop capture`). Affiché `F2-Show Secret` / `F2-Hide Secret`. |
-| *clic souris sur `term_context`* | Pop-up de l'**historique des 10 dernières commandes** : heure, code retour, message d'erreur (si applicable), temps d'exécution. |
+| *clic souris sur `term_context`* | Pop-up de l'**historique des 10 dernières commandes**, **ancrée sur le champ err** de `term_context` : colonnes alignées `heure | durée | code | commande | message`, durée juste après l'heure, lignes en erreur (code ≠ 0) en **rouge foncé** (`#8B0000`). |
 | `Alt+Entrée` | Récupère **toute** la suggestion fantôme (le texte gris après le curseur) et laisse le curseur en fin de ligne, **sans valider**. |
 | `Ctrl+Entrée` | Récupère le **mot suivant** de la suggestion fantôme, curseur après ce mot, **sans valider** et sans effacer la fin du ghost. |
 | `Ctrl+→` | Idem `Ctrl+Entrée` : raccourci de repli pour les terminaux qui ne distinguent pas `Ctrl+Entrée`. |

@@ -22,6 +22,11 @@ pub struct Overlay
     pub titre: String,
     /// Lignes de contenu.
     pub lignes: Vec<String>,
+    /// `true` par ligne à colorer en rouge foncé (entrée en erreur).
+    pub erreurs: Vec<bool>,
+    /// Ancre écran (colonne, ligne) du champ d'où part la pop-up ; `None` =
+    /// centrée dans la zone centrale.
+    pub ancre: Option<(u16, u16)>,
     /// Nature de la surcouche.
     pub nature: Nature,
     /// Touches d'aide affichées en pied.
@@ -33,9 +38,22 @@ impl Overlay
     /// Surcouche d'information.
     pub fn information(titre: impl Into<String>, lignes: Vec<String>) -> Self
       {
+        Self::information_ancree(titre, lignes, None)
+      }
+
+    /// Surcouche d'information ancrée sur un champ du cadre (colonne, ligne).
+    pub fn information_ancree(
+      titre: impl Into<String>,
+      lignes: Vec<String>,
+      ancre: Option<(u16, u16)>,
+    ) -> Self
+      {
+        let erreurs = vec![false; lignes.len()];
         Self {
           titre: titre.into(),
           lignes,
+          erreurs,
+          ancre,
           nature: Nature::Information,
           aide: "toute touche ferme".to_string(),
         }
@@ -44,9 +62,12 @@ impl Overlay
     /// Surcouche de confirmation.
     pub fn confirmation(titre: impl Into<String>, lignes: Vec<String>) -> Self
       {
+        let erreurs = vec![false; lignes.len()];
         Self {
           titre: titre.into(),
           lignes,
+          erreurs,
+          ancre: None,
           nature: Nature::Confirmation,
           aide: "[o] exécuter   [n] annuler".to_string(),
         }

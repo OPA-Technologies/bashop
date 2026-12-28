@@ -1535,14 +1535,53 @@ impl App
         self.overlay = Some(Overlay::information(format!("Manuel : {mot}"), lignes));
       }
 
-    /// Ouvre la pop-up de l'historique des 10 dernières commandes : heure,
-    /// code retour, message d'erreur (si applicable) et temps d'exécution.
+    /// Construit la vue `Contexte` courante (rendu de `term_context`).
+    fn contexte_actuel(&self) -> context::Contexte
+      {
+        context::Contexte {
+          capture: self.config.capture,
+          root: self.root_actif(),
+          statut: self.term.dernier_statut,
+          nom_echec: if self.term.dernier_statut.is_some_and(|c| c != 0)
+            {
+              Some(nom_commande(&self.term.commande_lancee))
+            }
+          else
+            {
+              None
+            },
+          options: self.options_courantes(),
+          overlay: self.overlay.is_some(),
+          systeme: self.systeme.texte.clone(),
+          notification: self.notification.clone().map(|(t, _)| t),
+          horodatage: self.horodatage.clone(),
+          alerte: self.alerte_courante(),
+          derniere_erreur: self.term.derniere_erreur.clone(),
+          plein_ecran: self.term.en_plein_ecran(),
+          distant: self.session_distante.as_ref().map(|_| "distant".to_string()),
+        }
+      }
+
+    /// Ouvre la pop-up de l'historique des 10 dernières commandes, **ancrée sur
+    /// le champ err de `term_context`** : colonnes alignées (heure, durée
+    /// d'exec, code, commande, message), lignes en erreur en rouge foncé.
     fn ouvrir_historique_erreurs(&mut self)
       {
+        // Ancre = début de la zone centre de term_context (où est le code retour).
+        let ctx = self.contexte_actuel();
+        let droite_len = context::droite(&ctx).chars().count().min(self.largeur as usize);
+        let gauche_len = context::gauche(&ctx).chars().count().min(self.largeur as usize - droite_len);
+        let zone = self.largeur as usize - droite_len - gauche_len;
+        let centre_len = context::centre(&ctx).chars().count().min(zone);
+        let ancre_x = (gauche_len + zone.saturating_sub(centre_len) / 2) as u16;
+        let ancre = Some((ancre_x, self.hauteur.saturating_sub(1)));
+
         let mut lignes: Vec<String> = Vec::new();
+        let mut erreurs: Vec<bool> = Vec::new();
         if self.historique_erreurs.is_empty()
           {
             lignes.push("Aucune commande exécutée pour le moment.".to_string());
+            erreurs.push(false);
           }
         for e in &self.historique_erreurs
           {
@@ -1552,19 +1591,23 @@ impl App
               .as_deref()
               .map(|m| m.lines().next().unwrap_or(""))
               .filter(|m| !m.is_empty())
-              .map(|m| format!(" — {m}"))
+              .map(|m| format!("— {m}"))
               .unwrap_or_default();
-            let cmd = if e.commande.len() > 48
+            let cmd = if e.commande.chars().count() > 40
               {
-                format!("{}…", &e.commande[..48])
+                e.commande.chars().take(40).collect::<String>() + "…"
               }
             else
               {
                 e.commande.clone()
               };
-            lignes.push(format!("{} {} {}  {} ({}){}", e.heure, marque, e.code, cmd, e.duree, msg));
+            // Colonnes : heure (8) | durée (6, juste après l'heure) | code (4) | commande | message
+            lignes.push(format!("{} {:>6} {}{:<3} {}{}", e.heure, e.duree, marque, e.code, cmd, msg));
+            erreurs.push(e.code != 0);
           }
-        self.overlay = Some(Overlay::information("Historique — 10 dernières commandes", lignes));
+        let mut ov = Overlay::information_ancree("Historique — 10 dernières commandes", lignes, ancre);
+        ov.erreurs = erreurs;
+        self.overlay = Some(ov);
       }
 
     fn aide_bashop(&mut self)
@@ -1965,24 +2008,53 @@ fn dessiner_overlay(cadre: &mut ratatui::Frame, overlay: &Overlay, zone: Rect, d
     let largeur_max = overlay.lignes.iter().map(|l| l.chars().count()).max().unwrap_or(24) as u16;
     let largeur = (largeur_max + 4).max(24).min(zone.width.saturating_sub(2).max(24));
     let hauteur = (overlay.lignes.len() as u16 + 4).min(zone.height.saturating_sub(1).max(6));
-    let Some(rect) = op_tui::layout::popup_rect(zone, largeur, hauteur)
-      else
-        {
-          return;
-        };
+    let rect = match overlay.ancre
+      {
+        // Ancrée sur un champ du cadre : coin inférieur gauche juste au-dessus
+        // du champ (colonne ancre, ligne ancre - 1).
+        Some((ax, ay)) =>
+          {
+            let x = ax.min(zone.x + zone.width.saturating_sub(largeur));
+            let y = ay.saturating_sub(hauteur).max(zone.y);
+            ratatui::layout::Rect { x, y, width: largeur.min(zone.width), height: hauteur.min(zone.height.saturating_sub(y)) }
+          }
+        None =>
+          {
+            match op_tui::layout::popup_rect(zone, largeur, hauteur)
+              {
+                Some(r) => r,
+                None => return,
+              }
+          }
+      };
     let interieur = op_tui::overlay::cadre(cadre, rect, &overlay.titre, op_tui::Popup::SOMBRE);
     let mut contenu: Vec<String> = overlay.lignes.clone();
+    let mut erreurs = overlay.erreurs.clone();
     contenu.push(String::new());
+    erreurs.push(false);
     contenu.push(overlay.aide.clone());
+    erreurs.push(false);
     let max_decalage = contenu.len().saturating_sub(interieur.height as usize);
     let decalage = decalage.min(max_decalage);
     let avec_conseil = max_decalage > 0;
     let visibles = (interieur.height as usize).saturating_sub(usize::from(avec_conseil));
+    let rouge_fonce = ratatui::style::Color::Rgb(0x8B, 0x00, 0x00);
     let mut lignes: Vec<Line> = contenu
       .iter()
       .skip(decalage)
       .take(visibles)
-      .map(|l| Line::from(l.clone()))
+      .enumerate()
+      .map(|(i, l)| {
+        let en_erreur = erreurs.get(i + decalage).copied().unwrap_or(false);
+        if en_erreur
+          {
+            Line::from(Span::styled(l.clone(), ratatui::style::Style::default().fg(rouge_fonce)))
+          }
+        else
+          {
+            Line::from(l.clone())
+          }
+      })
       .collect();
     if avec_conseil
       {
