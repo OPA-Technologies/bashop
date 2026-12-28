@@ -57,29 +57,31 @@ pub struct Theme
   }
 
 /// Thème classique (utilisateur normal) — base des deux autres.
+/// Suffixe `  >  ` (champ de 6 colonnes, cadré à gauche).
 pub const CLASSIQUE: Theme =
   Theme {
     nom: "classique",
     accent: Rgb::new(0x8A, 0xE6, 0x8F),
-    suffixe: Suffixe { glyphe: ">>", couleur: Rgb::new(0x4E, 0x9A, 0x06) },
+    suffixe: Suffixe { glyphe: "  >  ", couleur: Rgb::new(0x4E, 0x9A, 0x06) },
     fond: Rgb::new(0x2E, 0x34, 0x40),
   };
 
-/// Thème wheel (membre du groupe wheel / administrateurs).
+/// Thème wheel (membre du groupe wheel / administrateurs). Suffixe `  >>  `.
 pub const WHEEL: Theme =
   Theme {
     nom: "wheel",
     accent: Rgb::new(0xCB, 0xA6, 0xF7),
-    suffixe: Suffixe { glyphe: ">>>>", couleur: Rgb::new(0xCB, 0xA6, 0xF7) },
+    suffixe: Suffixe { glyphe: "  >>  ", couleur: Rgb::new(0xCB, 0xA6, 0xF7) },
     fond: Rgb::new(0x2E, 0x34, 0x40),
   };
 
-/// Thème root (superutilisateur) : fond rouge foncé pour signaler le danger.
+/// Thème root (superutilisateur, y compris sous `sudo -i` via l'OSC 1337) :
+/// fond rouge foncé + suffixe ` >>>> ` pour signaler le danger.
 pub const ROOT: Theme =
   Theme {
     nom: "root",
     accent: Rgb::new(0xF3, 0x8B, 0xA8),
-    suffixe: Suffixe { glyphe: "###>", couleur: Rgb::new(0xF3, 0x8B, 0xA8) },
+    suffixe: Suffixe { glyphe: " >>>> ", couleur: Rgb::new(0xF3, 0x8B, 0xA8) },
     fond: Rgb::new(0x80, 0x00, 0x00),
   };
 
@@ -336,9 +338,9 @@ mod tests
     #[test]
     fn les_glyphes_de_suffixe_sont_distincts()
       {
-        assert_eq!(CLASSIQUE.suffixe.glyphe, ">>");
-        assert_eq!(WHEEL.suffixe.glyphe, ">>>>");
-        assert_eq!(ROOT.suffixe.glyphe, "###>");
+        assert_eq!(CLASSIQUE.suffixe.glyphe, "  >  ");
+        assert_eq!(WHEEL.suffixe.glyphe, "  >>  ");
+        assert_eq!(ROOT.suffixe.glyphe, " >>>> ");
       }
 
     #[test]

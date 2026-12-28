@@ -286,9 +286,9 @@ Un thème décrit le **suffixe** affiché et les couleurs. Quatre thèmes fourni
 
 | Thème      | Suffixe | Couleur / style |
 |------------|---------|-----------------|
-| `classique`| `>>`    | vert foncé (base) |
-| `wheel`    | `>>>>`  | violet |
-| `root`     | `###>`  | rouge, **reverse** |
+| `classique`| `  >  ` (champ 6) | vert foncé (base) |
+| `wheel`    | `  >>  `        | violet |
+| `root`     | ` >>>> `        | rouge, fond rouge foncé (aussi sous `sudo -i` via OSC 1337) |
 | `distant`  | `>>~`   | accent cyan `#7FD4E8`, fond bleu nuit `#1B2A3A` |
 
 - Largeur de suffixe **normalisée** : champ de **6 colonnes**, cadré à
