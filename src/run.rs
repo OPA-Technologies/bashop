@@ -233,6 +233,7 @@ pub fn executer(shell_demande: Option<String>, config: &Config) -> Result<()>
       titre_hote: String::new(),
       forme_curseur_hote: None,
       attente_osc52: Vec::new(),
+      historique_erreurs: Vec::new(),
       tampon_entree: Vec::new(),
     };
 
@@ -291,14 +292,24 @@ fn reinitialiser_fond() -> &'static str
     "\x1b]110\x1b\\"
   }
 
+/// Une entrée de l'historique des codes retour (pop-up term_context).
+#[derive(Clone, Debug)]
+struct EntreeHistorique
+  {
+    heure: String,
+    commande: String,
+    code: i32,
+    message: Option<String>,
+    duree: String,
+  }
+
 /// État complet de la session interactive.
 struct App
   {
     parser: vte::Parser,
     term: Terminal,
     config: Config,
-    theme: Theme,
-    palette: Palette,
+    theme: Theme,    palette: Palette,
     largeur: u16,
     hauteur: u16,
     recepteur: mpsc::Receiver<Vec<u8>>,
@@ -335,6 +346,9 @@ struct App
     /// Touches en attente de confirmation : une réponse `OSC 52` du terminal
     /// hôte arrivant sur stdin est forwardée à l'enfant (session ssh imbriquée).
     attente_osc52: Vec<KeyEvent>,
+    /// Historique des 10 dernières commandes (heure, code, message, durée) pour
+    /// la pop-up ouverte au clic sur `term_context`.
+    historique_erreurs: Vec<EntreeHistorique>,
     /// Octets d'entrée non encore décodés (séquence potentiellement tronquée).
     tampon_entree: Vec<u8>,
   }
@@ -554,6 +568,13 @@ impl App
                   self.term.dernier_statut = None;
                   self.term.effacer_erreur();
                   self.aide_contextuelle();
+                  return Ok(());
+                }
+                KeyCode::F(3) => {
+                  // F3-Man : page man de la commande en cours (pop-up).
+                  self.term.dernier_statut = None;
+                  self.term.effacer_erreur();
+                  self.aide_man_courante();
                   return Ok(());
                 }
                 KeyCode::F(10) => {
@@ -829,6 +850,16 @@ impl App
             return;
           }
         let duree = demarrage.elapsed();
+        // Enregistre l'historique des codes retour (pop-up term_context).
+        let entree = EntreeHistorique {
+          heure: providers::heure(),
+          commande: self.term.commande_lancee.clone(),
+          code: self.term.dernier_statut.unwrap_or(0),
+          message: self.term.derniere_erreur.clone(),
+          duree: format_duree(duree),
+        };
+        self.historique_erreurs.insert(0, entree);
+        self.historique_erreurs.truncate(10);
         // Construit l'horodatage (durée d'exécution ; heure du fail si le
         // code retour est non nul) si HORODATAGE=on.
         if self.config.horodatage
@@ -1055,6 +1086,14 @@ impl App
                 MouseEventKind::ScrollDown => self.ecrire_fleche(false)?,
                 _ => {}
               }
+            return Ok(());
+          }
+        // Clic sur term_context (dernière ligne) : pop-up de l'historique des
+        // codes retour des 10 dernières commandes (développe le champ err).
+        if ev.row == self.hauteur.saturating_sub(1)
+          && matches!(ev.kind, MouseEventKind::Down(MouseButton::Left))
+          {
+            self.ouvrir_historique_erreurs();
             return Ok(());
           }
         match ev.kind
@@ -1496,6 +1535,38 @@ impl App
         self.overlay = Some(Overlay::information(format!("Manuel : {mot}"), lignes));
       }
 
+    /// Ouvre la pop-up de l'historique des 10 dernières commandes : heure,
+    /// code retour, message d'erreur (si applicable) et temps d'exécution.
+    fn ouvrir_historique_erreurs(&mut self)
+      {
+        let mut lignes: Vec<String> = Vec::new();
+        if self.historique_erreurs.is_empty()
+          {
+            lignes.push("Aucune commande exécutée pour le moment.".to_string());
+          }
+        for e in &self.historique_erreurs
+          {
+            let marque = if e.code == 0 { "✓" } else { "✗" };
+            let msg = e
+              .message
+              .as_deref()
+              .map(|m| m.lines().next().unwrap_or(""))
+              .filter(|m| !m.is_empty())
+              .map(|m| format!(" — {m}"))
+              .unwrap_or_default();
+            let cmd = if e.commande.len() > 48
+              {
+                format!("{}…", &e.commande[..48])
+              }
+            else
+              {
+                e.commande.clone()
+              };
+            lignes.push(format!("{} {} {}  {} ({}){}", e.heure, marque, e.code, cmd, e.duree, msg));
+          }
+        self.overlay = Some(Overlay::information("Historique — 10 dernières commandes", lignes));
+      }
+
     fn aide_bashop(&mut self)
       {
         let lignes = vec![
@@ -1505,10 +1576,10 @@ impl App
             crate::BASHOP_STATUS
           ),
           String::new(),
-          "F1        aide rapide de la commande en cours (--help)".to_string(),
-          "Ctrl+F1   page man de la commande en cours".to_string(),
+          "F1-Help   aide rapide de la commande en cours (--help)".to_string(),
+          "F3-Man    page man de la commande en cours (pop-up)".to_string(),
           "F10       cette aide".to_string(),
-          "F2        bascule le mode capture / secret".to_string(),
+          "F2-Show/Hide Secret   bascule le mode capture / secret".to_string(),
           String::new(),
           "Alt+Entrée  accepte toute la suggestion (ghost)".to_string(),
           "Ctrl+Entrée accepte le mot suivant de la suggestion".to_string(),
@@ -2641,7 +2712,7 @@ mod tests
         let texte = texte_buffer(terminal.backend().buffer());
         assert!(texte.contains("bonjour"), "sortie absente : {texte}");
         assert!(texte.contains('@'), "identité absente : {texte}");
-        assert!(texte.contains("Aide rapide"), "contexte absent : {texte}");
+        assert!(texte.contains("F1-Help"), "contexte absent : {texte}");
         assert!(texte.contains("CPU") && texte.contains("5%"), "compteurs système absents : {texte}");
         assert!(texte.contains("Net ↓"), "compteurs réseau absents : {texte}");
       }

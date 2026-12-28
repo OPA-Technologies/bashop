@@ -22,8 +22,9 @@ pub const JAUNE: (u8, u8, u8) = (0xF9, 0xE2, 0xAF);
 /// sinon.
 pub fn rappel_touches(capture: bool) -> String
   {
-    let f2 = if capture { "F2 - Secret" } else { "F2 - Capture" };
-    format!("F1 - Aide rapide   {f2}   F10 - Aide")
+    // capture on = secret actif -> on propose de le cacher (Hide), sinon Show.
+    let f2 = if capture { "F2-Hide Secret" } else { "F2-Show Secret" };
+    format!("F1-Help   {f2}   F3-Man")
   }
 
 /// Horodatage d'une commande exécutée (affiché au centre de `term_context`).
@@ -182,21 +183,21 @@ mod tests
     #[test]
     fn le_rappel_des_touches_est_toujours_present()
       {
-        let secret = gauche(&Contexte { capture: true, ..Contexte::default() });
-        assert!(secret.contains("F1 - Aide rapide"));
-        assert!(secret.contains("F2 - Secret"));
-        assert!(secret.contains("F10 - Aide"));
+        let clair = gauche(&Contexte { capture: false, ..Contexte::default() });
+        assert!(clair.contains("F1-Help"), "{clair}");
+        assert!(clair.contains("F2-Show Secret"), "{clair}");
+        assert!(clair.contains("F3-Man"), "{clair}");
       }
 
     #[test]
     fn le_libelle_de_f2_suit_le_mode_actif()
       {
         let secret = gauche(&Contexte { capture: true, ..Contexte::default() });
-        assert!(secret.contains("F2 - Secret"), "{secret}");
-        assert!(!secret.contains("F2 - Capture"), "{secret}");
+        assert!(secret.contains("F2-Hide Secret"), "{secret}");
+        assert!(!secret.contains("F2-Show Secret"), "{secret}");
         let clair = gauche(&Contexte { capture: false, ..Contexte::default() });
-        assert!(clair.contains("F2 - Capture"), "{clair}");
-        assert!(!clair.contains("F2 - Secret"), "{clair}");
+        assert!(clair.contains("F2-Show Secret"), "{clair}");
+        assert!(!clair.contains("F2-Hide Secret"), "{clair}");
       }
 
     #[test]

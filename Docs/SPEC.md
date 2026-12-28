@@ -143,10 +143,11 @@ centrale démarre à la ligne 2. La zone centrale a donc `N-2` lignes visibles.
 
 Barre pleine largeur à trois zones :
 
-1. **Gauche — commandes/raccourcis** : `F1 - Aide rapide`, le libellé de `F2`
-   (dynamique : `F2 - Secret` quand la capture est on, `F2 - Capture` sinon),
-   `F10 - Aide`, puis les options découvertes. La suggestion fantôme n'y figure
-   pas : elle est déjà dessinée en gris après le curseur, sur la ligne de saisie.
+1. **Gauche — commandes/raccourcis** : `F1-Help`, le libellé de `F2`
+   (dynamique : `F2-Hide Secret` quand la capture est on, `F2-Show Secret`
+   sinon), `F3-Man`, puis les options découvertes. La suggestion fantôme n'y
+   figure pas : elle est déjà dessinée en gris après le curseur, sur la ligne
+   de saisie.
 2. **Centre — code retour** : `✓ ok` en **vert** si `0`, `✗ N` en **rouge**
    sinon ; le préfixe `ROOT!` est ajouté sous bascule root. En cas d'échec
    (code non nul), la **première ligne** du message d'erreur est recopiée après
@@ -225,11 +226,12 @@ sauf **PagePréc/PageSuiv** qui pilotent le défilement de la zone centrale.
 
 | Touche     | Action |
 |------------|--------|
-| `F1`       | Aide rapide de la commande en cours de saisie : `--help` d'abord (fork borné), sinon page `man` (bornée), sinon historique. |
-| `Ctrl+F1`  | Ouvre la page `man` de la commande en cours dans un pop-up (bornée). |
+| `F1`       | Aide rapide de la commande en cours de saisie : `--help` d'abord (fork borné), sinon page `man` (bornée), sinon historique. Affiché `F1-Help`. |
+| `F3` (ou `Ctrl+F1`) | Ouvre la page `man` de la commande en cours dans un pop-up (bornée). Affiché `F3-Man`. |
 | `PagePréc` / `PageSuiv` | Défilement de l'historique (respectivement vers les entrées plus anciennes / le bas). |
 | `F10`      | Aide de Bashop (touches, thèmes, options). Sert aussi de **menu** : `F2` y bascule le mode secret, `F10` rafraîchit. |
-| `F2`       | Bascule le **mode secret / capture** on/off (session courante, persistable via `bashop capture`). |
+| `F2`       | Bascule le **mode secret / capture** on/off (session courante, persistable via `bashop capture`). Affiché `F2-Show Secret` / `F2-Hide Secret`. |
+| *clic souris sur `term_context`* | Pop-up de l'**historique des 10 dernières commandes** : heure, code retour, message d'erreur (si applicable), temps d'exécution. |
 | `Alt+Entrée` | Récupère **toute** la suggestion fantôme (le texte gris après le curseur) et laisse le curseur en fin de ligne, **sans valider**. |
 | `Ctrl+Entrée` | Récupère le **mot suivant** de la suggestion fantôme, curseur après ce mot, **sans valider** et sans effacer la fin du ghost. |
 | `Ctrl+→` | Idem `Ctrl+Entrée` : raccourci de repli pour les terminaux qui ne distinguent pas `Ctrl+Entrée`. |
