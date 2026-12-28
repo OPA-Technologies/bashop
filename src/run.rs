@@ -1088,12 +1088,13 @@ impl App
               }
             return Ok(());
           }
-        // Clic sur term_context (dernière ligne) : pop-up de l'historique des
-        // codes retour des 10 dernières commandes (développe le champ err).
+        // Clic sur term_context (dernière ligne) : pop-up ancrée sur le champ
+        // cliqué — Net → top réseau in/out, IO → top IO par processus,
+        // MEM/CPU → top CPU ; ailleurs sur la ligne → historique des erreurs.
         if ev.row == self.hauteur.saturating_sub(1)
           && matches!(ev.kind, MouseEventKind::Down(MouseButton::Left))
           {
-            self.ouvrir_historique_erreurs();
+            self.clic_term_context(ev.column);
             return Ok(());
           }
         match ev.kind
@@ -1608,6 +1609,105 @@ impl App
         let mut ov = Overlay::information_ancree("Historique — 10 dernières commandes", lignes, ancre);
         ov.erreurs = erreurs;
         self.overlay = Some(ov);
+      }
+
+    /// Clic gauche sur `term_context` : ouvre la pop-up adaptée au champ
+    /// cliqué (Net / IO / MEM-CPU / autre), ancrée sur ce champ.
+    fn clic_term_context(&mut self, colonne: u16)
+      {
+        // Géométrie de la zone droite (formater_mesure) :
+        // "Net ↓"=5, net_in=12, " ↑"=2, net_out=12, "  IO ↓"=6, io_in=12,
+        // " ↑"=2, io_out=12, "  MEM "=6, mem=4, "  CPU "=6, cpu=4.
+        const NET: (usize, usize) = (5, 31);
+        const IO: (usize, usize) = (37, 63);
+        const MEMCPU: (usize, usize) = (63, 83);
+        let ctx = self.contexte_actuel();
+        let droite_len = context::droite(&ctx).chars().count().min(self.largeur as usize);
+        let depart_droite = self.largeur as usize - droite_len;
+        let c = colonne as usize;
+        let relatif = c.saturating_sub(depart_droite);
+        let ancre_y = self.hauteur.saturating_sub(1);
+        if (NET.0..NET.1).contains(&relatif)
+          {
+            let x = (depart_droite + NET.0) as u16;
+            self.ouvrir_top_net(Some((x, ancre_y)));
+          }
+        else if (IO.0..IO.1).contains(&relatif)
+          {
+            let x = (depart_droite + IO.0) as u16;
+            self.ouvrir_top_io(Some((x, ancre_y)));
+          }
+        else if (MEMCPU.0..MEMCPU.1).contains(&relatif)
+          {
+            let x = (depart_droite + MEMCPU.0) as u16;
+            self.ouvrir_top_cpu(Some((x, ancre_y)));
+          }
+        else
+          {
+            self.ouvrir_historique_erreurs();
+          }
+      }
+
+    /// Pop-up ancrée : top 4 processus par %CPU (instantané 300 ms).
+    fn ouvrir_top_cpu(&mut self, ancre: Option<(u16, u16)>)
+      {
+        let lignes: Vec<String> = crate::top::top_cpu(4)
+          .iter()
+          .map(|l| format!("{:>6}  {:>6}  {}", l.pid, l.valeur, l.nom))
+          .collect();
+        let lignes = if lignes.is_empty()
+          {
+            vec!["Aucune activité CPU mesurée.".to_string()]
+          }
+        else
+          {
+            lignes
+          };
+        self.overlay = Some(Overlay::information_ancree("Top CPU (4)", lignes, ancre));
+      }
+
+    /// Pop-up ancrée : top 4 processus par débit IO disque (Ko/s, instantané).
+    fn ouvrir_top_io(&mut self, ancre: Option<(u16, u16)>)
+      {
+        let lignes: Vec<String> = crate::top::top_io(4)
+          .iter()
+          .map(|l| format!("{:>6}  {:>10}  {}", l.pid, l.valeur, l.nom))
+          .collect();
+        let lignes = if lignes.is_empty()
+          {
+            vec!["Aucune activité IO mesurée (ou non disponible sur cet OS).".to_string()]
+          }
+        else
+          {
+            lignes
+          };
+        self.overlay = Some(Overlay::information_ancree("Top IO disque (4)", lignes, ancre));
+      }
+
+    /// Pop-up ancrée : top 4 interfaces en débit entrant (↓) et sortant (↑).
+    fn ouvrir_top_net(&mut self, ancre: Option<(u16, u16)>)
+      {
+        let (ins, outs) = crate::top::top_net(4);
+        let mut lignes: Vec<String> = vec!["↓ entrant :".to_string()];
+        if ins.is_empty()
+          {
+            lignes.push("  (rien)".to_string());
+          }
+        for (nom, v) in &ins
+          {
+            lignes.push(format!("  {:<10} {}", nom, v));
+          }
+        lignes.push(String::new());
+        lignes.push("↑ sortant :".to_string());
+        if outs.is_empty()
+          {
+            lignes.push("  (rien)".to_string());
+          }
+        for (nom, v) in &outs
+          {
+            lignes.push(format!("  {:<10} {}", nom, v));
+          }
+        self.overlay = Some(Overlay::information_ancree("Top réseau (4 in / 4 out)", lignes, ancre));
       }
 
     fn aide_bashop(&mut self)

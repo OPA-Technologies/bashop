@@ -773,6 +773,40 @@ fn parse_netstat_ib(contenu: &str) -> (u64, u64)
     (recus, emis)
   }
 
+/// Version par interface de [`parse_netstat_ib`] (lignes `<Link#N>` uniquement,
+/// `lo*` exclu) : (nom, octets reçus, octets émis). Pop-up réseau `term_context`.
+#[cfg(any(target_os = "freebsd", test))]
+pub fn parse_netstat_ib_par_interface(contenu: &str) -> Vec<(String, u64, u64)>
+  {
+    let mut sortie = Vec::new();
+    let mut ibytes = None;
+    let mut obytes = None;
+    for ligne in contenu.lines()
+      {
+        let champs: Vec<&str> = ligne.split_whitespace().collect();
+        if champs.first() == Some(&"Name")
+          {
+            for (i, c) in champs.iter().enumerate()
+              {
+                if *c == "Ibytes" { ibytes = Some(i); }
+                if *c == "Obytes" { obytes = Some(i); }
+              }
+            continue;
+          }
+        let (Some(ib), Some(ob)) = (ibytes, obytes) else { continue };
+        if champs.len() <= ob { continue; }
+        let nom = champs[0];
+        let reseau = champs.get(2).copied().unwrap_or("");
+        if nom.starts_with("lo") || !reseau.contains("<Link#") { continue; }
+        sortie.push((
+          nom.to_string(),
+          champs[ib].parse::<u64>().unwrap_or(0),
+          champs[ob].parse::<u64>().unwrap_or(0),
+        ));
+      }
+    sortie
+  }
+
 /// Somme les octets reçus/émis de `/proc/net/dev`, en **ignorant `lo`** (le
 /// trafic loopback ne doit pas gonfler le débit affiché).
 #[cfg(any(target_os = "linux", test))]
@@ -801,6 +835,41 @@ fn parse_reseau(contenu: &str) -> (u64, u64)
         emis = emis.saturating_add(octets_emis);
       }
     (recus, emis)
+  }
+
+/// Version par interface de [`parse_reseau`] : (nom, octets reçus, octets émis),
+/// `lo` exclu. Utilisée par le top réseau de la pop-up `term_context`.
+#[cfg(any(target_os = "linux", test))]
+pub fn parse_reseau_par_interface(contenu: &str) -> Vec<(String, u64, u64)>
+  {
+    let mut sortie = Vec::new();
+    for ligne in contenu.lines()
+      {
+        let Some((interface, reste)) = ligne.split_once(':') else
+          {
+            continue;
+          };
+        let nom = interface.trim().to_string();
+        if nom == "lo"
+          {
+            continue;
+          }
+        let champs: Vec<&str> = reste.split_whitespace().collect();
+        if champs.len() < 9
+          {
+            continue;
+          }
+        let recus = champs[0].parse::<u64>().unwrap_or(0);
+        let emis = champs[8].parse::<u64>().unwrap_or(0);
+        sortie.push((nom, recus, emis));
+      }
+    sortie
+  }
+
+/// Formate un débit en bits/s (version publique pour le module `top`).
+pub fn debit_bits_lisible_pub(octets_par_seconde: f64) -> String
+  {
+    debit_bits_lisible(octets_par_seconde)
   }
 
 /// Formate un débit en **bits/s** (convention SI : 1 Kbit/s = 1000 bit/s) :
